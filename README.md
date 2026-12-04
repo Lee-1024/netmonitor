@@ -14,6 +14,15 @@ GET /healthz 返回 200，表示进程存活；GET /readyz 当前返回 503，�
 
 ## 开发验证
 
+### accept 输出过滤
+
+```sh
+sudo ./bin/agent --watch-accepts --accept-comm server
+sudo ./bin/agent --watch-accepts --accept-pid 12345
+```
+
+默认隐藏 EAGAIN；如需查看，添加 --accept-include-would-block，此类事件状态为 would_block，不计为真实连接失败。其他错误仍输出。进程名按内核短名称精确匹配，PID 和进程名同时指定时需同时满足。可用 `ps -eo pid,comm` 查实际名称；编译为 bin/server 后运行时通常为 server。退出日志显示 shown/filtered 数量，筛选不减少内核采集量。
+
 ### 入站接收进程（Linux，待实机验证）
 
 ```sh

@@ -26,6 +26,10 @@ func decodeAccept(raw []byte) (AcceptEvent, error) {
 	e := AcceptEvent{Kind: "accept_return", KernelNS: decoded.KernelNS, PID: decoded.PID, TID: decoded.TID, UID: decoded.UID, Comm: decoded.Comm, Status: "accept_failed", ErrorName: decoded.ErrorName, EndpointStatus: "not_collected", Protocol: "unknown"}
 	if decoded.Return != nil {
 		e.Return = *decoded.Return
+		// 非阻塞监听暂时没有待接收连接，并不是一次已接收连接的失败。
+		if e.Return == -11 {
+			e.Status = "would_block"
+		}
 		if e.Return >= 0 {
 			fd := e.Return
 			e.AcceptedFD = &fd

@@ -23,6 +23,9 @@ func run() int {
 	watch := fs.Bool("watch-processes", false, "持续采集执行与线程退出事件")
 	connects := fs.Bool("watch-connects", false, "实时采集 connect 目标和系统调用结果")
 	accepts := fs.Bool("watch-accepts", false, "实时采集 accept/accept4 接收进程及新 FD")
+	acceptPID := fs.Uint64("accept-pid", 0, "accept 输出筛选：接收进程 PID，0 不限")
+	acceptComm := fs.String("accept-comm", "", "accept 输出筛选：内核进程短名称，精确匹配")
+	includeWouldBlock := fs.Bool("accept-include-would-block", false, "显示 accept 的 EAGAIN 暂无连接事件")
 	tcpStates := fs.Bool("watch-tcp-states", false, "实时采集 TCP 状态变化和两端地址")
 	remoteIP := fs.String("remote-ip", "", "TCP 状态输出筛选：远端 IP")
 	remotePort := fs.Int("remote-port", 0, "TCP 状态输出筛选：远端端口，0 不限")
@@ -49,6 +52,11 @@ func run() int {
 		return 2
 	}
 	if *accepts {
+		if *acceptPID > 4294967295 {
+			logger.Error("accept-pid 超出 uint32 范围")
+			return 2
+		}
+		acceptFilter := collector.AcceptFilter{PID: uint32(*acceptPID), Comm: *acceptComm, IncludeWouldBlock: *includeWouldBlock}
 		if *watch || *connects || *tcpStates || *tcpSnapshot || *diagnose || *probe {
 			logger.Error("accept 追踪不能与其他模式同时使用")
 			return 2
@@ -56,11 +64,28 @@ func run() int {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		encoder := json.NewEncoder(os.Stdout)
-		if err := collector.WatchAccepts(ctx, logger, func(event collector.AcceptEvent) error { return encoder.Encode(event) }); err != nil {
+		logger.Info("accept 输出筛选", "pid", *acceptPID, "comm", *acceptComm, "include_would_block", *includeWouldBlock, "scope", "用户态输出")
+		var shown, hidden uint64
+		defer func() { logger.Info("accept 输出统计", "shown", shown, "filtered", hidden) }()
+		if err := collector.WatchAccepts(ctx, logger, func(event collector.AcceptEvent) error {
+			if !acceptFilter.Match(event) {
+				hidden++
+				return nil
+			}
+			if err := encoder.Encode(event); err != nil {
+				return err
+			}
+			shown++
+			return nil
+		}); err != nil {
 			logger.Error("accept 追踪失败", "error", err)
 			return 1
 		}
 		return 0
+	}
+	if *acceptPID != 0 || *acceptComm != "" || *includeWouldBlock {
+		logger.Error("accept 筛选参数仅适用于 --watch-accepts")
+		return 2
 	}
 	filter, err := collector.NewTCPFilter(*remoteIP, *remotePort, *states)
 	if err != nil {

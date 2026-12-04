@@ -18,7 +18,7 @@ func TestDecodeAccept(t *testing.T) {
 	value := int64(-11)
 	binary.NativeEndian.PutUint64(raw[32:], uint64(value))
 	e, err = decodeAccept(raw)
-	if err != nil || e.Status != "accept_failed" || e.AcceptedFD != nil || e.ErrorName != "EAGAIN" {
+	if err != nil || e.Status != "would_block" || e.AcceptedFD != nil || e.ErrorName != "EAGAIN" {
 		t.Fatalf("%+v %v", e, err)
 	}
 }
