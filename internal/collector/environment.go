@@ -82,7 +82,7 @@ func ProbeEnvironment(goos, arch string, root fs.FS) Environment {
 	default:
 		report.BTF = Capability{Status: "error", Reason: err.Error()}
 	}
-	report.Diagnostics = append(report.Diagnostics, "尚未实现 eBPF program/map/helper 探测和实际网络采集")
+	report.Diagnostics = append(report.Diagnostics, "实际网络采集尚未实现；可使用 --probe-ebpf 单独探测 program/map/helper 能力")
 	return report
 }
 

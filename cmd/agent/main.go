@@ -16,6 +16,7 @@ func main() { os.Exit(run()) }
 func run() int {
 	fs := flag.NewFlagSet("agent", flag.ContinueOnError)
 	diagnose := fs.Bool("diagnose", false, "输出主机环境诊断 JSON 后退出")
+	probe := fs.Bool("probe-ebpf", false, "实际探测 eBPF 能力（临时创建 BPF 对象）")
 	level := fs.String("log-level", "info", "日志级别 debug/info/warn/error")
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		if err == flag.ErrHelp {
@@ -32,7 +33,7 @@ func run() int {
 		logger.Error("不支持位置参数")
 		return 2
 	}
-	if !*diagnose {
+	if !*diagnose && !*probe {
 		logger.Error("实际采集尚未实现，请使用 --diagnose 检查环境")
 		return 2
 	}
@@ -42,7 +43,23 @@ func run() int {
 	}
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetIndent("", "  ")
-	if err := encoder.Encode(report); err != nil {
+	var output any = report
+	if *probe {
+		features := collector.ProbeFeatures()
+		for name, result := range features.Checks {
+			if result.Status != "supported" {
+				logger.Warn("eBPF 能力受限", "feature", name, "status", result.Status, "reason", result.Reason)
+			}
+		}
+		for _, note := range features.Notes {
+			logger.Info("eBPF 探测说明", "reason", note)
+		}
+		output = struct {
+			Environment collector.Environment   `json:"environment"`
+			EBPF        collector.FeatureReport `json:"ebpf"`
+		}{report, features}
+	}
+	if err := encoder.Encode(output); err != nil {
 		logger.Error("输出诊断失败", "error", err)
 		return 1
 	}
