@@ -1,0 +1,64 @@
+// Package server 提供中央服务 HTTP 生命周期和路由。
+package server
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+)
+
+// NewHandler 区分存活与就绪：尚未接入存储，不能把存活冒充业务就绪。
+func NewHandler(logger *slog.Logger) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("{\"status\":\"ok\"}\n"))
+	})
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte("{\"status\":\"not_ready\",\"reason\":\"storage_not_configured\"}\n"))
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		mux.ServeHTTP(w, r)
+		// 不记录原始 URL/查询参数，避免敏感信息及高基数日志；探活仅写 DEBUG。
+		logger.Debug("HTTP 请求处理完成", "method", r.Method, "duration_ms", time.Since(start).Milliseconds())
+	})
+}
+
+// Run 负责监听及优雅退出。取消上下文后停止接收新请求，最多等待十秒。
+func Run(ctx context.Context, address string, logger *slog.Logger) error {
+	listener, err := net.Listen("tcp", address)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{Handler: NewHandler(logger), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(listener) }()
+	logger.Info("中央服务已启动", "listen", listener.Addr().String())
+	select {
+	case err := <-done:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	case <-ctx.Done():
+		logger.Info("正在停止中央服务")
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdown); err != nil {
+			_ = srv.Close()
+			return err
+		}
+		err := <-done
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		logger.Info("中央服务已停止")
+		return nil
+	}
+}
