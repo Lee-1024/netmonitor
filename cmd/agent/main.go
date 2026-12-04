@@ -1,0 +1,51 @@
+// Agent 当前提供只读环境诊断，真实采集后端接入前不启动伪采集循环。
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"netmonitor/internal/collector"
+	"netmonitor/internal/logging"
+	"os"
+	"runtime"
+)
+
+func main() { os.Exit(run()) }
+
+func run() int {
+	fs := flag.NewFlagSet("agent", flag.ContinueOnError)
+	diagnose := fs.Bool("diagnose", false, "输出主机环境诊断 JSON 后退出")
+	level := fs.String("log-level", "info", "日志级别 debug/info/warn/error")
+	if err := fs.Parse(os.Args[1:]); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
+	logger, err := logging.New(os.Stderr, *level, "agent")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	if fs.NArg() != 0 {
+		logger.Error("不支持位置参数")
+		return 2
+	}
+	if !*diagnose {
+		logger.Error("实际采集尚未实现，请使用 --diagnose 检查环境")
+		return 2
+	}
+	report := collector.ProbeEnvironment(runtime.GOOS, runtime.GOARCH, os.DirFS("/"))
+	for _, reason := range report.Diagnostics {
+		logger.Warn("环境诊断提示", "reason", reason)
+	}
+	encoder := json.NewEncoder(os.Stdout)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(report); err != nil {
+		logger.Error("输出诊断失败", "error", err)
+		return 1
+	}
+	logger.Info("环境诊断完成", "os", report.OS, "arch", report.Arch, "collection_status", report.CollectionStatus)
+	return 0
+}

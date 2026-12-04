@@ -14,6 +14,14 @@ GET /healthz 返回 200，表示进程存活；GET /readyz 当前返回 503，�
 
 ## 开发验证
 
+Agent 环境诊断（JSON 结果到 stdout，中文结构化日志到 stderr）：
+
+```sh
+go run ./cmd/agent --diagnose
+```
+
+Linux 上检查发行版、内核版本及 BTF 文件可访问性，区分缺失和权限错误。非 Linux 明确报告 unsupported_os。BTF 文件存在不代表 eBPF 探针已经可用；当前采集状态为 not_implemented，不会伪报监控已启用。
+
 ```sh
 go test ./...
 go vet ./...

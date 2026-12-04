@@ -10,6 +10,12 @@
 *.log
 /data/
 /tmp/
+/.cache/
+/artifacts/
+*.prof
+coverage.xml
+playwright-report/
+test-results/
 # 前端依赖与构建缓存；保留依赖锁文件
 node_modules/
 .next/
@@ -22,6 +28,12 @@ out/
 *.key
 *.pem
 *.p12
+*.pfx
+*.crt
+*.cert
+*.sqlite
+*.sqlite3
+*.db
 # 编辑器和系统文件
 .idea/
 .vscode/
