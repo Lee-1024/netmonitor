@@ -20,6 +20,16 @@ Agent 环境诊断（JSON 结果到 stdout，中文结构化日志到 stderr）�
 go run ./cmd/agent --diagnose
 ```
 
+Linux 上执行真实 eBPF 类型与 helper 探测：
+
+```sh
+sudo go run ./cmd/agent --probe-ebpf
+```
+
+该操作临时创建并关闭 BPF 对象，不挂载采集程序。旧内核可能需要调整本进程 memlock 限制，失败原因写入报告。检查 kprobe/tracepoint/socket-filter、hash/perf-event-array/ringbuf 和 kprobe 下的常用 helper。状态区分 supported、unsupported、permission_denied、error；权限/资源错误不能当作内核不支持。探测通过仍不代表实际网络采集已经启用。
+
+当前探测依赖固定为 cilium/ebpf v0.11.0，使用本地已有且已检查 API 的版本作为初始适配；尚未完成 Linux 实测和依赖升级评估，不能据此声明正式兼容范围。
+
 Linux 上检查发行版、内核版本及 BTF 文件可访问性，区分缺失和权限错误。非 Linux 明确报告 unsupported_os。BTF 文件存在不代表 eBPF 探针已经可用；当前采集状态为 not_implemented，不会伪报监控已启用。
 
 ```sh
