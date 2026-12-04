@@ -43,3 +43,30 @@ func TestTraceField(t *testing.T) {
 		t.Fatal("未验证 ABI 应拒绝")
 	}
 }
+
+func TestConnectFamilyAndErrno(t *testing.T) {
+	for _, tc := range []struct {
+		family       uint16
+		name, status string
+	}{{0, "AF_UNSPEC", "disconnect_attempt"}, {1, "AF_UNIX", "non_ip_address"}, {2, "AF_INET", "attempt"}, {10, "AF_INET6", "attempt"}, {99, "AF_99", "non_ip_address"}} {
+		b := make([]byte, 96)
+		binary.NativeEndian.PutUint64(b[24:], 1)
+		binary.NativeEndian.PutUint16(b[64:], tc.family)
+		got, err := decodeConnect(b)
+		if err != nil || got.AddressFamily != tc.name || got.Status != tc.status {
+			t.Fatalf("family %d: %+v %v", tc.family, got, err)
+		}
+	}
+	for _, tc := range []struct {
+		ret  int64
+		name string
+	}{{-2, "ENOENT"}, {-101, "ENETUNREACH"}, {-115, "EINPROGRESS"}, {-111, "ECONNREFUSED"}, {-999, "ERRNO_999"}, {0, ""}} {
+		b := make([]byte, 96)
+		binary.NativeEndian.PutUint64(b[24:], 2)
+		binary.NativeEndian.PutUint64(b[32:], uint64(tc.ret))
+		got, err := decodeConnect(b)
+		if err != nil || got.ErrorName != tc.name {
+			t.Fatalf("return %d: %+v %v", tc.ret, got, err)
+		}
+	}
+}

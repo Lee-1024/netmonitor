@@ -14,6 +14,8 @@ GET /healthz 返回 200，表示进程存活；GET /readyz 当前返回 503，�
 
 ## 开发验证
 
+connect 事件现增加 address_family（AF_INET/AF_INET6/AF_UNIX/AF_UNSPEC）与 error_name（例如 ENETUNREACH、EINPROGRESS）。AF_UNSPEC 标为 disconnect_attempt，仅表示请求解除 socket 关联，不证明 TCP 已关闭。protocol 暂为 unknown，不根据端口推断 TCP/UDP。地址读取支持仅含地址族的短 sockaddr，避免将合法 AF_UNSPEC 错报读取失败。错误名称按 Linux amd64/arm64 ABI 解释，其他架构尚未验收。
+
 ### 实时 connect 系统调用追踪（Linux，待实机验证）
 
 ```sh

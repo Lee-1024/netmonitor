@@ -114,10 +114,14 @@ func connectInstructions(fd int, enter bool, offsets map[string]int16) asm.Instr
 	ins = append(ins, asm.FnKtimeGetNs.Call(), asm.StoreMem(asm.RFP, -96, asm.R0, asm.DWord), asm.FnGetCurrentPidTgid.Call(), asm.StoreMem(asm.RFP, -88, asm.R0, asm.DWord), asm.FnGetCurrentUidGid.Call(), asm.StoreMem(asm.RFP, -80, asm.R0, asm.DWord), asm.Mov.Reg(asm.R1, asm.RFP), asm.Add.Imm(asm.R1, -48), asm.Mov.Imm(asm.R2, 16), asm.FnGetCurrentComm.Call())
 	if enter {
 		ins = append(ins, asm.StoreImm(asm.RFP, -72, 1, asm.DWord), asm.LoadMem(asm.R0, asm.R6, offsets["fd"], asm.DWord), asm.StoreMem(asm.RFP, -64, asm.R0, asm.DWord),
-			asm.StoreImm(asm.RFP, -56, -1, asm.DWord), asm.LoadMem(asm.R7, asm.R6, offsets["addrlen"], asm.DWord), asm.JLT.Imm(asm.R7, 16, "output"),
-			asm.Mov.Reg(asm.R1, asm.RFP), asm.Add.Imm(asm.R1, -32), asm.Mov.Imm(asm.R2, 16), asm.LoadMem(asm.R3, asm.R6, offsets["uservaddr"], asm.DWord), asm.FnProbeRead.Call(), asm.StoreMem(asm.RFP, -56, asm.R0, asm.DWord), asm.JNE.Imm(asm.R0, 0, "output"),
+			// 先只读取地址族；AF_UNSPEC 的合法地址长度可以仅为两个字节。
+			asm.StoreImm(asm.RFP, -56, -1, asm.DWord), asm.LoadMem(asm.R7, asm.R6, offsets["addrlen"], asm.DWord), asm.JLT.Imm(asm.R7, 2, "output"),
+			asm.Mov.Reg(asm.R1, asm.RFP), asm.Add.Imm(asm.R1, -32), asm.Mov.Imm(asm.R2, 2), asm.LoadMem(asm.R3, asm.R6, offsets["uservaddr"], asm.DWord), asm.FnProbeRead.Call(), asm.StoreMem(asm.RFP, -56, asm.R0, asm.DWord), asm.JNE.Imm(asm.R0, 0, "output"),
+			asm.LoadMem(asm.R0, asm.RFP, -32, asm.Half), asm.JNE.Imm(asm.R0, 2, "ipv6"),
+			asm.StoreImm(asm.RFP, -56, -1, asm.DWord), asm.JLT.Imm(asm.R7, 16, "output"),
+			asm.Mov.Reg(asm.R1, asm.RFP), asm.Add.Imm(asm.R1, -32), asm.Mov.Imm(asm.R2, 16), asm.LoadMem(asm.R3, asm.R6, offsets["uservaddr"], asm.DWord), asm.FnProbeRead.Call(), asm.StoreMem(asm.RFP, -56, asm.R0, asm.DWord), asm.Ja.Label("output"),
 			// IPv6 sockaddr 至少 28 字节，第二次读取失败仍保留状态，禁止输出伪造地址。
-			asm.LoadMem(asm.R0, asm.RFP, -32, asm.Half), asm.JNE.Imm(asm.R0, 10, "output"), asm.StoreImm(asm.RFP, -56, -1, asm.DWord), asm.JLT.Imm(asm.R7, 28, "output"),
+			asm.LoadMem(asm.R0, asm.RFP, -32, asm.Half).WithSymbol("ipv6"), asm.JNE.Imm(asm.R0, 10, "output"), asm.StoreImm(asm.RFP, -56, -1, asm.DWord), asm.JLT.Imm(asm.R7, 28, "output"),
 			asm.Mov.Reg(asm.R1, asm.RFP), asm.Add.Imm(asm.R1, -32), asm.Mov.Imm(asm.R2, 28), asm.LoadMem(asm.R3, asm.R6, offsets["uservaddr"], asm.DWord), asm.FnProbeRead.Call(), asm.StoreMem(asm.RFP, -56, asm.R0, asm.DWord))
 	} else {
 		ins = append(ins, asm.StoreImm(asm.RFP, -72, 2, asm.DWord), asm.LoadMem(asm.R0, asm.R6, offsets["ret"], asm.DWord), asm.StoreMem(asm.RFP, -64, asm.R0, asm.DWord))
