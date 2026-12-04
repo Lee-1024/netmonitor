@@ -14,6 +14,17 @@ GET /healthz 返回 200，表示进程存活；GET /readyz 当前返回 503，�
 
 ## 开发验证
 
+### 入站接收进程（Linux，待实机验证）
+
+```sh
+go build -o bin/agent ./cmd/agent
+sudo ./bin/agent --watch-accepts
+```
+
+另开终端启动 `go run ./cmd/server --listen 127.0.0.1:8089`，第三个终端执行 `curl http://127.0.0.1:8089/healthz`。预期看到服务进程的 accept_return，status=accepted、accepted_fd 为新 FD，syscall 区分 accept/accept4。非阻塞服务的 EAGAIN 是正常的无待接收连接状态，不表示已接收连接失败。
+
+当前只捕获返回时接收主体及 FD，不捕获监听 FD、客户端/本地地址或 socket_token，endpoint_status=not_collected，protocol=unknown（Unix socket 也能 accept）。未关联 TCP 状态；端点采集需要后续 socket 级探针，不能异步读取已复用 FD 后当作当时端点。io_uring accept 及其他非 syscall 路径不在当前覆盖范围内。
+
 ### 主动 TCP 发起者证据
 
 `--watch-tcp-states` 在 close → syn_sent 时记录 `initiator`（PID/TID/UID/comm/observed_ns），后续相同 socket_token 状态可携带该证据，`owner_status` 为 `initiator_observed`。过滤在关联之后执行，因此只显示 established/close 时仍可携带发起者。

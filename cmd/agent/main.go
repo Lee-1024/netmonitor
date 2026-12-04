@@ -22,6 +22,7 @@ func run() int {
 	probe := fs.Bool("probe-ebpf", false, "实际探测 eBPF 能力（临时创建 BPF 对象）")
 	watch := fs.Bool("watch-processes", false, "持续采集执行与线程退出事件")
 	connects := fs.Bool("watch-connects", false, "实时采集 connect 目标和系统调用结果")
+	accepts := fs.Bool("watch-accepts", false, "实时采集 accept/accept4 接收进程及新 FD")
 	tcpStates := fs.Bool("watch-tcp-states", false, "实时采集 TCP 状态变化和两端地址")
 	remoteIP := fs.String("remote-ip", "", "TCP 状态输出筛选：远端 IP")
 	remotePort := fs.Int("remote-port", 0, "TCP 状态输出筛选：远端端口，0 不限")
@@ -46,6 +47,20 @@ func run() int {
 	if !*tcpStates && (*remoteIP != "" || *remotePort != 0 || *states != "") {
 		logger.Error("地址和状态筛选仅适用于 --watch-tcp-states")
 		return 2
+	}
+	if *accepts {
+		if *watch || *connects || *tcpStates || *tcpSnapshot || *diagnose || *probe {
+			logger.Error("accept 追踪不能与其他模式同时使用")
+			return 2
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		encoder := json.NewEncoder(os.Stdout)
+		if err := collector.WatchAccepts(ctx, logger, func(event collector.AcceptEvent) error { return encoder.Encode(event) }); err != nil {
+			logger.Error("accept 追踪失败", "error", err)
+			return 1
+		}
+		return 0
 	}
 	filter, err := collector.NewTCPFilter(*remoteIP, *remotePort, *states)
 	if err != nil {
