@@ -14,6 +14,17 @@ GET /healthz 返回 200，表示进程存活；GET /readyz 当前返回 503，�
 
 ## 开发验证
 
+### TCP 存量连接快照（Linux）
+
+```sh
+go build -o bin/agent ./cmd/agent
+sudo ./bin/agent --tcp-snapshot
+```
+
+输出当前网络命名空间的 IPv4/IPv6 TCP 连接与监听端口，包含 local、remote、state、inode、owners（PID/短名称）。通过 /proc 扫描 socket FD，允许共享 socket 对应多个进程。权限不足或进程退出导致无法读取时输出 WARN；空 owners 表示未找到归属。
+
+这是非原子存量快照，不捕获短连接、不推断入站/出站、不保证 PID 在后续查询时仍对应同一进程；容器独立网络命名空间尚未遍历。可启动一个持续连接或监听服务验证，不能用已经结束的 curl 验收该功能。实时 TCP 追踪仍需实现。
+
 ### 实验性进程事件采集（Linux）
 
 ```sh

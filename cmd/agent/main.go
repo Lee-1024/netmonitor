@@ -21,6 +21,7 @@ func run() int {
 	diagnose := fs.Bool("diagnose", false, "输出主机环境诊断 JSON 后退出")
 	probe := fs.Bool("probe-ebpf", false, "实际探测 eBPF 能力（临时创建 BPF 对象）")
 	watch := fs.Bool("watch-processes", false, "持续采集执行与线程退出事件")
+	tcpSnapshot := fs.Bool("tcp-snapshot", false, "查询当前网络命名空间 TCP 存量连接及进程")
 	level := fs.String("log-level", "info", "日志级别 debug/info/warn/error")
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		if err == flag.ErrHelp {
@@ -36,6 +37,33 @@ func run() int {
 	if fs.NArg() != 0 {
 		logger.Error("不支持位置参数")
 		return 2
+	}
+	if *tcpSnapshot {
+		if *watch || *diagnose || *probe {
+			logger.Error("TCP 快照不能与其他模式同时使用")
+			return 2
+		}
+		if runtime.GOOS != "linux" {
+			logger.Error("TCP 快照仅支持 Linux")
+			return 1
+		}
+		rows, err := collector.ReadTCPSnapshot(os.DirFS("/proc"))
+		if err != nil {
+			logger.Error("读取 TCP 快照失败", "error", err)
+			return 1
+		}
+		if _, err := collector.AttachTCPOwners("/proc", rows); err != nil {
+			logger.Warn("进程归属不完整", "error", err)
+		}
+		encoder := json.NewEncoder(os.Stdout)
+		for _, row := range rows {
+			if err := encoder.Encode(row); err != nil {
+				logger.Error("输出快照失败", "error", err)
+				return 1
+			}
+		}
+		logger.Info("TCP 快照完成", "connections", len(rows), "scope", "当前网络命名空间", "note", "非原子快照，可能遗漏短连接；未实现实时 TCP 追踪")
+		return 0
 	}
 	if *watch {
 		if *diagnose || *probe {
