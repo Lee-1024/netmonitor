@@ -2,13 +2,16 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"netmonitor/internal/collector"
 	"netmonitor/internal/logging"
 	"os"
+	"os/signal"
 	"runtime"
+	"syscall"
 )
 
 func main() { os.Exit(run()) }
@@ -17,6 +20,7 @@ func run() int {
 	fs := flag.NewFlagSet("agent", flag.ContinueOnError)
 	diagnose := fs.Bool("diagnose", false, "输出主机环境诊断 JSON 后退出")
 	probe := fs.Bool("probe-ebpf", false, "实际探测 eBPF 能力（临时创建 BPF 对象）")
+	watch := fs.Bool("watch-processes", false, "持续采集执行与线程退出事件")
 	level := fs.String("log-level", "info", "日志级别 debug/info/warn/error")
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		if err == flag.ErrHelp {
@@ -32,6 +36,20 @@ func run() int {
 	if fs.NArg() != 0 {
 		logger.Error("不支持位置参数")
 		return 2
+	}
+	if *watch {
+		if *diagnose || *probe {
+			logger.Error("采集模式不能与诊断模式同时使用")
+			return 2
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		encoder := json.NewEncoder(os.Stdout)
+		if err := collector.WatchProcesses(ctx, logger, func(event collector.ProcessEvent) error { return encoder.Encode(event) }); err != nil {
+			logger.Error("进程采集失败", "error", err)
+			return 1
+		}
+		return 0
 	}
 	if !*diagnose && !*probe {
 		logger.Error("实际采集尚未实现，请使用 --diagnose 检查环境")

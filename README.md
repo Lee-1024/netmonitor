@@ -14,6 +14,15 @@ GET /healthz 返回 200，表示进程存活；GET /readyz 当前返回 503，�
 
 ## 开发验证
 
+### 实验性进程事件采集（Linux）
+
+```sh
+go build -o bin/agent ./cmd/agent
+sudo ./bin/agent --watch-processes
+```
+
+另一个终端执行 `curl https://www.baidu.com` 或 `/bin/true`，观察 stdout 的 exec/thread_exit JSON，Ctrl+C 停止并卸载探针。日志输出到 stderr，丢失记录写 WARN。该实现待 Linux 实机验证；当前只记录 PID/TID、UID、短名称和内核单调时间，不包含网络端点、父进程、启动快照或稳定进程键，不能用于完整生命周期判断。thread_exit 是线程退出，不等同于整个进程结束。
+
 Agent 环境诊断（JSON 结果到 stdout，中文结构化日志到 stderr）：
 
 ```sh
