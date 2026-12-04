@@ -23,6 +23,7 @@ func run() int {
 	watch := fs.Bool("watch-processes", false, "持续采集执行与线程退出事件")
 	connects := fs.Bool("watch-connects", false, "实时采集 connect 目标和系统调用结果")
 	accepts := fs.Bool("watch-accepts", false, "实时采集 accept/accept4 接收进程及新 FD")
+	tcpAccepts := fs.Bool("watch-tcp-accepts", false, "从内核 socket 采集 TCP 入站端点与接收进程（需要 BTF）")
 	acceptPID := fs.Uint64("accept-pid", 0, "accept 输出筛选：接收进程 PID，0 不限")
 	acceptComm := fs.String("accept-comm", "", "accept 输出筛选：内核进程短名称，精确匹配")
 	includeWouldBlock := fs.Bool("accept-include-would-block", false, "显示 accept 的 EAGAIN 暂无连接事件")
@@ -50,6 +51,30 @@ func run() int {
 	if !*tcpStates && (*remoteIP != "" || *remotePort != 0 || *states != "") {
 		logger.Error("地址和状态筛选仅适用于 --watch-tcp-states")
 		return 2
+	}
+	if *tcpAccepts {
+		if *accepts || *watch || *connects || *tcpStates || *tcpSnapshot || *diagnose || *probe {
+			logger.Error("TCP 接收模式不能与其他模式同时使用")
+			return 2
+		}
+		if *acceptPID > 4294967295 || *includeWouldBlock {
+			logger.Error("TCP 接收模式 PID 非法或不支持 would-block 选项")
+			return 2
+		}
+		filter := collector.AcceptFilter{PID: uint32(*acceptPID), Comm: *acceptComm}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		encoder := json.NewEncoder(os.Stdout)
+		if err := collector.WatchTCPAccepts(ctx, logger, func(e collector.TCPAcceptEvent) error {
+			if !filter.Match(collector.AcceptEvent{PID: e.PID, Comm: e.Comm, Status: "accepted"}) {
+				return nil
+			}
+			return encoder.Encode(e)
+		}); err != nil {
+			logger.Error("TCP 接收端点追踪失败", "error", err)
+			return 1
+		}
+		return 0
 	}
 	if *accepts {
 		if *acceptPID > 4294967295 {

@@ -14,6 +14,19 @@ GET /healthz 返回 200，表示进程存活；GET /readyz 当前返回 503，�
 
 ## 开发验证
 
+### TCP 入站端点与接收进程（需要内核 BTF，待实机验证）
+
+```sh
+go build -o bin/agent ./cmd/agent
+sudo ./bin/agent --watch-tcp-accepts --accept-comm server
+```
+
+测试服务运行 `./bin/server --listen 127.0.0.1:8089`，另一个终端执行 `curl http://127.0.0.1:8089/healthz`。预期 tcp_accept 记录包含 server 的 PID、local=127.0.0.1:8089、remote=127.0.0.1:客户端临时端口、status=socket_accepted。
+
+探针挂载 inet_csk_accept 返回点，通过本机 BTF 读取 sock_common 的 IPv4/IPv6 和端口字段，寄存器布局也由 BTF 获取，当前仅适配 amd64/arm64。缺少 BTF、字段或符号时明确报错，不回退到硬编码偏移。支持 --accept-pid/--accept-comm 输出过滤。
+
+事件表示内核返回新 socket，早于 accept syscall 安装 FD；不能代替 syscall 最终成功记录。尚未合并 accepted_fd、socket_token、TCP 状态与网络命名空间；异步接收可能显示执行工作线程。perf lost_samples 不包含 kretprobe missed 或 probe_read 失败，不能作为零丢失承诺。IPv6 scope 尚未采集。
+
 ### accept 输出过滤
 
 ```sh
