@@ -14,6 +14,17 @@ GET /healthz 返回 200，表示进程存活；GET /readyz 当前返回 503，�
 
 ## 开发验证
 
+### 实时 TCP 状态（Linux，待实机验证）
+
+```sh
+go build -o bin/agent ./cmd/agent
+sudo ./bin/agent --watch-tcp-states
+```
+
+在另一终端执行 curl，查看 syn_sent → established 及关闭状态，或访问本机服务观察被动连接状态。事件来源为 sock:inet_sock_set_state，协议明确为 tcp，包含 local、remote、old_state、new_state。端口按 tracepoint 主机字节序解释。
+
+该模式尚未关联 PID、connect 调用、socket 稳定标识或网络命名空间，不能仅凭同一端点认为是同一条连接；owner_status 为 not_correlated。不会把软中断当前 PID 误报成业务进程。未实现 accept 返回值、失败原因归因、历史查询；不根据缺失 established 事件判断连接失败。探针挂载前发生的状态不会补发。动态检查 tracepoint 布局，不兼容或不存在时明确失败；日志报告 perf 丢失，不代表已统计所有内核输出失败。
+
 connect 事件现增加 address_family（AF_INET/AF_INET6/AF_UNIX/AF_UNSPEC）与 error_name（例如 ENETUNREACH、EINPROGRESS）。AF_UNSPEC 标为 disconnect_attempt，仅表示请求解除 socket 关联，不证明 TCP 已关闭。protocol 暂为 unknown，不根据端口推断 TCP/UDP。地址读取支持仅含地址族的短 sockaddr，避免将合法 AF_UNSPEC 错报读取失败。错误名称按 Linux amd64/arm64 ABI 解释，其他架构尚未验收。
 
 ### 实时 connect 系统调用追踪（Linux，待实机验证）

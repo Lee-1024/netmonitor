@@ -22,6 +22,7 @@ func run() int {
 	probe := fs.Bool("probe-ebpf", false, "实际探测 eBPF 能力（临时创建 BPF 对象）")
 	watch := fs.Bool("watch-processes", false, "持续采集执行与线程退出事件")
 	connects := fs.Bool("watch-connects", false, "实时采集 connect 目标和系统调用结果")
+	tcpStates := fs.Bool("watch-tcp-states", false, "实时采集 TCP 状态变化和两端地址")
 	tcpSnapshot := fs.Bool("tcp-snapshot", false, "查询当前网络命名空间 TCP 存量连接及进程")
 	level := fs.String("log-level", "info", "日志级别 debug/info/warn/error")
 	if err := fs.Parse(os.Args[1:]); err != nil {
@@ -40,6 +41,10 @@ func run() int {
 		return 2
 	}
 	if *connects {
+		if *tcpStates {
+			logger.Error("只能选择一种实时采集模式")
+			return 2
+		}
 		if *watch || *tcpSnapshot || *diagnose || *probe {
 			logger.Error("connect 追踪不能与其他模式同时使用")
 			return 2
@@ -54,6 +59,10 @@ func run() int {
 		return 0
 	}
 	if *tcpSnapshot {
+		if *tcpStates {
+			logger.Error("TCP 快照不能与状态追踪同时使用")
+			return 2
+		}
 		if *watch || *diagnose || *probe {
 			logger.Error("TCP 快照不能与其他模式同时使用")
 			return 2
@@ -81,6 +90,10 @@ func run() int {
 		return 0
 	}
 	if *watch {
+		if *tcpStates {
+			logger.Error("只能选择一种实时采集模式")
+			return 2
+		}
 		if *diagnose || *probe {
 			logger.Error("采集模式不能与诊断模式同时使用")
 			return 2
@@ -90,6 +103,20 @@ func run() int {
 		encoder := json.NewEncoder(os.Stdout)
 		if err := collector.WatchProcesses(ctx, logger, func(event collector.ProcessEvent) error { return encoder.Encode(event) }); err != nil {
 			logger.Error("进程采集失败", "error", err)
+			return 1
+		}
+		return 0
+	}
+	if *tcpStates {
+		if *diagnose || *probe {
+			logger.Error("状态追踪不能与诊断同时使用")
+			return 2
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		encoder := json.NewEncoder(os.Stdout)
+		if err := collector.WatchTCPStates(ctx, logger, func(event collector.TCPStateEvent) error { return encoder.Encode(event) }); err != nil {
+			logger.Error("TCP 状态追踪失败", "error", err)
 			return 1
 		}
 		return 0

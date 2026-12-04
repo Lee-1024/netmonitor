@@ -1,0 +1,101 @@
+//go:build linux
+
+package collector
+
+import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"github.com/cilium/ebpf"
+	"github.com/cilium/ebpf/asm"
+	"github.com/cilium/ebpf/link"
+	"github.com/cilium/ebpf/perf"
+	"github.com/cilium/ebpf/rlimit"
+	"log/slog"
+	"os"
+)
+
+// WatchTCPStates 动态读取 tracepoint 格式，并在内核过滤非 TCP 事件。
+func WatchTCPStates(ctx context.Context, logger *slog.Logger, emit func(TCPStateEvent) error) error {
+	var data []byte
+	var err error
+	for _, root := range []string{"/sys/kernel/tracing", "/sys/kernel/debug/tracing"} {
+		data, err = os.ReadFile(root + "/events/sock/inet_sock_set_state/format")
+		if err == nil {
+			break
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("读取 TCP 状态 tracepoint: %w", err)
+	}
+	layout, err := parseTCPStateLayout(string(data))
+	if err != nil {
+		return err
+	}
+	if err = rlimit.RemoveMemlock(); err != nil {
+		return err
+	}
+	events, err := ebpf.NewMap(&ebpf.MapSpec{Name: "nm_tcp_state", Type: ebpf.PerfEventArray})
+	if err != nil {
+		return err
+	}
+	defer events.Close()
+	reader, err := perf.NewReader(events, os.Getpagesize()*8)
+	if err != nil {
+		return err
+	}
+	defer reader.Close()
+	// 栈上保存时间戳及最多 256 字节 tracepoint 数据，读取失败时不输出伪造事件。
+	ins := asm.Instructions{asm.Mov.Reg(asm.R6, asm.R1), asm.LoadMem(asm.R0, asm.R6, int16(layout.Offset["protocol"]), asm.Byte), asm.JNE.Imm(asm.R0, 6, "exit")}
+	for offset := int16(-264); offset < 0; offset += 8 {
+		ins = append(ins, asm.StoreImm(asm.RFP, offset, 0, asm.DWord))
+	}
+	ins = append(ins, asm.FnKtimeGetNs.Call(), asm.StoreMem(asm.RFP, -264, asm.R0, asm.DWord), asm.Mov.Reg(asm.R1, asm.RFP), asm.Add.Imm(asm.R1, -256), asm.Mov.Imm(asm.R2, int32(layout.Size)), asm.Mov.Reg(asm.R3, asm.R6), asm.FnProbeRead.Call(), asm.JNE.Imm(asm.R0, 0, "exit"), asm.Mov.Reg(asm.R1, asm.R6), asm.LoadMapPtr(asm.R2, events.FD()), asm.LoadImm(asm.R3, 0xffffffff, asm.DWord), asm.Mov.Reg(asm.R4, asm.RFP), asm.Add.Imm(asm.R4, -264), asm.Mov.Imm(asm.R5, int32(layout.Size+8)), asm.FnPerfEventOutput.Call(), asm.Mov.Imm(asm.R0, 0).WithSymbol("exit"), asm.Return())
+	prog, err := ebpf.NewProgram(&ebpf.ProgramSpec{Name: "nm_tcp_state", Type: ebpf.TracePoint, License: "GPL", Instructions: ins})
+	if err != nil {
+		return fmt.Errorf("加载 TCP 状态探针: %w", err)
+	}
+	defer prog.Close()
+	hook, err := link.Tracepoint("sock", "inet_sock_set_state", prog, nil)
+	if err != nil {
+		return fmt.Errorf("挂载 TCP 状态探针: %w", err)
+	}
+	defer hook.Close()
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		select {
+		case <-ctx.Done():
+			_ = reader.Close()
+		case <-done:
+		}
+	}()
+	logger.Info("TCP 状态追踪已启动", "owner_status", "not_correlated", "note", "记录真实 TCP 状态；尚未关联进程或区分发起方向")
+	var lost uint64
+	defer func() { logger.Info("TCP 状态追踪已停止", "lost_samples", lost) }()
+	for {
+		record, err := reader.Read()
+		if err != nil {
+			if errors.Is(err, perf.ErrClosed) && ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		if record.LostSamples > 0 {
+			lost += record.LostSamples
+			logger.Warn("TCP 状态事件丢失", "lost_samples", record.LostSamples, "total_lost", lost)
+			continue
+		}
+		if len(record.RawSample) < 8 {
+			return fmt.Errorf("TCP 状态事件时间戳截断")
+		}
+		event, err := layout.Decode(record.RawSample[8:], binary.NativeEndian.Uint64(record.RawSample))
+		if err != nil {
+			return err
+		}
+		if err = emit(event); err != nil {
+			return err
+		}
+	}
+}
