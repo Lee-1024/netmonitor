@@ -4,6 +4,7 @@ package collector
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -32,6 +33,18 @@ func WatchTCPStates(ctx context.Context, logger *slog.Logger, emit func(TCPState
 	layout, err := parseTCPStateLayout(string(data))
 	if err != nil {
 		return err
+	}
+	// skaddr 仅在用户态生成会话 HMAC，不把内核地址直接输出到日志。
+	socketOffset, err := traceField(string(data), "skaddr")
+	if err != nil {
+		return fmt.Errorf("读取 socket 关联字段: %w", err)
+	}
+	if int(socketOffset)+8 > layout.Size {
+		return fmt.Errorf("socket 字段超出事件范围")
+	}
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		return fmt.Errorf("创建采集会话密钥: %w", err)
 	}
 	if err = rlimit.RemoveMemlock(); err != nil {
 		return err
@@ -94,6 +107,7 @@ func WatchTCPStates(ctx context.Context, logger *slog.Logger, emit func(TCPState
 		if err != nil {
 			return err
 		}
+		event.SocketToken = socketToken(secret, binary.NativeEndian.Uint64(record.RawSample[8+int(socketOffset):]))
 		if err = emit(event); err != nil {
 			return err
 		}

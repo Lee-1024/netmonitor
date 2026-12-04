@@ -14,6 +14,17 @@ GET /healthz 返回 200，表示进程存活；GET /readyz 当前返回 503，�
 
 ## 开发验证
 
+### 减少 TCP 输出噪声
+
+```sh
+sudo ./bin/agent --watch-tcp-states --remote-ip 153.3.238.127 --remote-port 443
+sudo ./bin/agent --watch-tcp-states --remote-port 443 --states established,close
+```
+
+筛选仅影响用户态输出，不减少探针采集量；IP、端口、新状态条件同时满足才输出。不接受域名；IPv6 使用不带方括号的 IP。筛选参数用于其他模式时会报错，防止静默失效。
+
+TCP 事件增加 socket_token，通过会话随机密钥对内核 socket 地址做 HMAC，避免暴露指针。本次运行中同一存活 socket 即使本地端口从 0 变为实际端口，token 也保持一致。重启采集后 token 改变；内核指针释放复用后 token 可能重复，因此它是辅助关联证据，不是永久唯一连接 ID，不能仅凭 token 合并所有历史事件。PID 归属仍未实现。
+
 ### 实时 TCP 状态（Linux，待实机验证）
 
 ```sh

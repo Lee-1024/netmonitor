@@ -20,6 +20,7 @@ type TCPStateEvent struct {
 	OldState    string `json:"old_state"`
 	NewState    string `json:"new_state"`
 	OwnerStatus string `json:"owner_status"`
+	SocketToken string `json:"socket_token,omitempty"`
 }
 
 type tcpStateLayout struct {
