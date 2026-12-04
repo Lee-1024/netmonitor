@@ -14,6 +14,19 @@ GET /healthz 返回 200，表示进程存活；GET /readyz 当前返回 503，�
 
 ## 开发验证
 
+### 实时 connect 系统调用追踪（Linux，待实机验证）
+
+```sh
+go build -o bin/agent ./cmd/agent
+sudo ./bin/agent --watch-connects
+```
+
+另一个终端运行 `curl --max-time 10 https://www.baidu.com -o /dev/null`。可用 `grep --line-buffered '"comm":"curl"'` 过滤 stdout，stderr 保留诊断日志。
+
+输出 connect_enter（PID/TID、FD、目标 IP/端口）和 connect_return（返回值）。-115 显示 in_progress，0 显示 syscall_succeeded，其他错误保留负返回值；异步连接最终是否建立尚未追踪。两个事件分别记录内核时间，可按 PID/TID 对照，尚未合并为稳定连接 ID。跨 CPU perf 事件可能乱序，丢失事件会报告。
+
+探针从 tracefs format 读取参数偏移，只接受已实现的 64 位参数布局；缺失挂载点、权限或不兼容布局直接报错，不猜偏移。使用 probe_read 兼容初始 5.4 基线。connect 也用于 UDP，当前不能认定传输协议，不包含 accept 入站、完整 TCP 生命周期、本地端点、域名或请求正文。IPv6 scope 使用接口索引表示。
+
 ### TCP 存量连接快照（Linux）
 
 ```sh

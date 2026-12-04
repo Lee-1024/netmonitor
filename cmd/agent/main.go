@@ -21,6 +21,7 @@ func run() int {
 	diagnose := fs.Bool("diagnose", false, "输出主机环境诊断 JSON 后退出")
 	probe := fs.Bool("probe-ebpf", false, "实际探测 eBPF 能力（临时创建 BPF 对象）")
 	watch := fs.Bool("watch-processes", false, "持续采集执行与线程退出事件")
+	connects := fs.Bool("watch-connects", false, "实时采集 connect 目标和系统调用结果")
 	tcpSnapshot := fs.Bool("tcp-snapshot", false, "查询当前网络命名空间 TCP 存量连接及进程")
 	level := fs.String("log-level", "info", "日志级别 debug/info/warn/error")
 	if err := fs.Parse(os.Args[1:]); err != nil {
@@ -37,6 +38,20 @@ func run() int {
 	if fs.NArg() != 0 {
 		logger.Error("不支持位置参数")
 		return 2
+	}
+	if *connects {
+		if *watch || *tcpSnapshot || *diagnose || *probe {
+			logger.Error("connect 追踪不能与其他模式同时使用")
+			return 2
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		encoder := json.NewEncoder(os.Stdout)
+		if err := collector.WatchConnects(ctx, logger, func(event collector.ConnectEvent) error { return encoder.Encode(event) }); err != nil {
+			logger.Error("connect 追踪失败", "error", err)
+			return 1
+		}
+		return 0
 	}
 	if *tcpSnapshot {
 		if *watch || *diagnose || *probe {
