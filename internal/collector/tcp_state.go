@@ -12,15 +12,16 @@ import (
 // TCPStateEvent 来自 sock:inet_sock_set_state，明确表示 TCP 状态，而非 connect 返回值。
 // 不包含 PID：状态变化可能发生在与持有进程无关的软中断上下文。
 type TCPStateEvent struct {
-	Kind        string `json:"kind"`
-	KernelNS    uint64 `json:"kernel_ns"`
-	Protocol    string `json:"protocol"`
-	Local       string `json:"local"`
-	Remote      string `json:"remote"`
-	OldState    string `json:"old_state"`
-	NewState    string `json:"new_state"`
-	OwnerStatus string `json:"owner_status"`
-	SocketToken string `json:"socket_token,omitempty"`
+	Kind        string        `json:"kind"`
+	KernelNS    uint64        `json:"kernel_ns"`
+	Protocol    string        `json:"protocol"`
+	Local       string        `json:"local"`
+	Remote      string        `json:"remote"`
+	OldState    string        `json:"old_state"`
+	NewState    string        `json:"new_state"`
+	OwnerStatus string        `json:"owner_status"`
+	SocketToken string        `json:"socket_token,omitempty"`
+	Initiator   *TCPInitiator `json:"initiator,omitempty"`
 }
 
 type tcpStateLayout struct {

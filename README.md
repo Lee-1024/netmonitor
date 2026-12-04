@@ -14,6 +14,14 @@ GET /healthz 返回 200，表示进程存活；GET /readyz 当前返回 503，�
 
 ## 开发验证
 
+### 主动 TCP 发起者证据
+
+`--watch-tcp-states` 在 close → syn_sent 时记录 `initiator`（PID/TID/UID/comm/observed_ns），后续相同 socket_token 状态可携带该证据，`owner_status` 为 `initiator_observed`。过滤在关联之后执行，因此只显示 established/close 时仍可携带发起者。
+
+这是 SYN_SENT 时执行主体，不保证当前 socket 的唯一持有进程；内核线程或异步执行场景可能只看到实际执行者。尚无进程启动时间/稳定进程键，不能用历史 PID 查询现在的进程身份。入站仍为 not_correlated。
+
+关联缓存上限 65536 条；超限清空，关闭/重新发起/perf 丢失会清理，关联有效期一小时。未观察到初始状态、事件乱序、未统计的探针输出失败和 socket 地址复用仍可能影响关联，不作为完整审计或阻断依据。Linux 探针变更须实机验证。
+
 ### 减少 TCP 输出噪声
 
 ```sh

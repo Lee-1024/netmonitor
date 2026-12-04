@@ -3,6 +3,7 @@
 package collector
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/binary"
@@ -61,10 +62,15 @@ func WatchTCPStates(ctx context.Context, logger *slog.Logger, emit func(TCPState
 	defer reader.Close()
 	// 栈上保存时间戳及最多 256 字节 tracepoint 数据，读取失败时不输出伪造事件。
 	ins := asm.Instructions{asm.Mov.Reg(asm.R6, asm.R1), asm.LoadMem(asm.R0, asm.R6, int16(layout.Offset["protocol"]), asm.Byte), asm.JNE.Imm(asm.R0, 6, "exit")}
-	for offset := int16(-264); offset < 0; offset += 8 {
+	for offset := int16(-296); offset < 0; offset += 8 {
 		ins = append(ins, asm.StoreImm(asm.RFP, offset, 0, asm.DWord))
 	}
-	ins = append(ins, asm.FnKtimeGetNs.Call(), asm.StoreMem(asm.RFP, -264, asm.R0, asm.DWord), asm.Mov.Reg(asm.R1, asm.RFP), asm.Add.Imm(asm.R1, -256), asm.Mov.Imm(asm.R2, int32(layout.Size)), asm.Mov.Reg(asm.R3, asm.R6), asm.FnProbeRead.Call(), asm.JNE.Imm(asm.R0, 0, "exit"), asm.Mov.Reg(asm.R1, asm.R6), asm.LoadMapPtr(asm.R2, events.FD()), asm.LoadImm(asm.R3, 0xffffffff, asm.DWord), asm.Mov.Reg(asm.R4, asm.RFP), asm.Add.Imm(asm.R4, -264), asm.Mov.Imm(asm.R5, int32(layout.Size+8)), asm.FnPerfEventOutput.Call(), asm.Mov.Imm(asm.R0, 0).WithSymbol("exit"), asm.Return())
+	// 前 40 字节为时间、pid_tgid、uid_gid 和 comm；仅 SYN_SENT 时解释为发起者。
+	ins = append(ins, asm.FnKtimeGetNs.Call(), asm.StoreMem(asm.RFP, -296, asm.R0, asm.DWord),
+		asm.FnGetCurrentPidTgid.Call(), asm.StoreMem(asm.RFP, -288, asm.R0, asm.DWord),
+		asm.FnGetCurrentUidGid.Call(), asm.StoreMem(asm.RFP, -280, asm.R0, asm.DWord),
+		asm.Mov.Reg(asm.R1, asm.RFP), asm.Add.Imm(asm.R1, -272), asm.Mov.Imm(asm.R2, 16), asm.FnGetCurrentComm.Call(),
+		asm.Mov.Reg(asm.R1, asm.RFP), asm.Add.Imm(asm.R1, -256), asm.Mov.Imm(asm.R2, int32(layout.Size)), asm.Mov.Reg(asm.R3, asm.R6), asm.FnProbeRead.Call(), asm.JNE.Imm(asm.R0, 0, "exit"), asm.Mov.Reg(asm.R1, asm.R6), asm.LoadMapPtr(asm.R2, events.FD()), asm.LoadImm(asm.R3, 0xffffffff, asm.DWord), asm.Mov.Reg(asm.R4, asm.RFP), asm.Add.Imm(asm.R4, -296), asm.Mov.Imm(asm.R5, int32(layout.Size+40)), asm.FnPerfEventOutput.Call(), asm.Mov.Imm(asm.R0, 0).WithSymbol("exit"), asm.Return())
 	prog, err := ebpf.NewProgram(&ebpf.ProgramSpec{Name: "nm_tcp_state", Type: ebpf.TracePoint, License: "GPL", Instructions: ins})
 	if err != nil {
 		return fmt.Errorf("加载 TCP 状态探针: %w", err)
@@ -84,7 +90,8 @@ func WatchTCPStates(ctx context.Context, logger *slog.Logger, emit func(TCPState
 		case <-done:
 		}
 	}()
-	logger.Info("TCP 状态追踪已启动", "owner_status", "not_correlated", "note", "记录真实 TCP 状态；尚未关联进程或区分发起方向")
+	logger.Info("TCP 状态追踪已启动", "note", "主动连接记录 SYN_SENT 执行主体；不代表唯一持有者，入站归属尚未实现")
+	owners := newInitiatorCache(65536)
 	var lost uint64
 	defer func() { logger.Info("TCP 状态追踪已停止", "lost_samples", lost) }()
 	for {
@@ -96,18 +103,24 @@ func WatchTCPStates(ctx context.Context, logger *slog.Logger, emit func(TCPState
 			return err
 		}
 		if record.LostSamples > 0 {
+			owners.Reset()
 			lost += record.LostSamples
 			logger.Warn("TCP 状态事件丢失", "lost_samples", record.LostSamples, "total_lost", lost)
 			continue
 		}
-		if len(record.RawSample) < 8 {
+		if len(record.RawSample) < 40 {
 			return fmt.Errorf("TCP 状态事件时间戳截断")
 		}
-		event, err := layout.Decode(record.RawSample[8:], binary.NativeEndian.Uint64(record.RawSample))
+		event, err := layout.Decode(record.RawSample[40:], binary.NativeEndian.Uint64(record.RawSample))
 		if err != nil {
 			return err
 		}
-		event.SocketToken = socketToken(secret, binary.NativeEndian.Uint64(record.RawSample[8+int(socketOffset):]))
+		event.SocketToken = socketToken(secret, binary.NativeEndian.Uint64(record.RawSample[40+int(socketOffset):]))
+		if event.OldState == "close" && event.NewState == "syn_sent" {
+			id := binary.NativeEndian.Uint64(record.RawSample[8:16])
+			event.Initiator = &TCPInitiator{PID: uint32(id >> 32), TID: uint32(id), UID: uint32(binary.NativeEndian.Uint64(record.RawSample[16:24])), Comm: string(bytes.TrimRight(record.RawSample[24:40], "\x00"))}
+		}
+		owners.Apply(&event)
 		if err = emit(event); err != nil {
 			return err
 		}
