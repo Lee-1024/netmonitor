@@ -18,6 +18,7 @@ func main() { os.Exit(run()) }
 
 func run() int {
 	fs := flag.NewFlagSet("agent", flag.ContinueOnError)
+	network := fs.Bool("watch-network", false, "同时追踪 TCP 状态与入站接收，任一模块失败停止整组")
 	diagnose := fs.Bool("diagnose", false, "输出主机环境诊断 JSON 后退出")
 	probe := fs.Bool("probe-ebpf", false, "实际探测 eBPF 能力（临时创建 BPF 对象）")
 	watch := fs.Bool("watch-processes", false, "持续采集执行与线程退出事件")
@@ -48,9 +49,32 @@ func run() int {
 		logger.Error("不支持位置参数")
 		return 2
 	}
-	if !*tcpStates && (*remoteIP != "" || *remotePort != 0 || *states != "") {
+	if !*tcpStates && !*network && (*remoteIP != "" || *remotePort != 0 || *states != "") {
 		logger.Error("地址和状态筛选仅适用于 --watch-tcp-states")
 		return 2
+	}
+	if *network {
+		if *accepts || *tcpAccepts || *watch || *connects || *tcpStates || *tcpSnapshot || *diagnose || *probe {
+			logger.Error("统一网络模式不能与其他模式同时使用")
+			return 2
+		}
+		if *states != "" || *acceptPID != 0 || *acceptComm != "" || *includeWouldBlock {
+			logger.Error("统一模式当前仅支持 remote-ip 和 remote-port 过滤，避免静默丢弃另一类事件")
+			return 2
+		}
+		filter, err := collector.NewTCPFilter(*remoteIP, *remotePort, "")
+		if err != nil {
+			logger.Error("网络筛选配置错误", "error", err)
+			return 2
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		encoder := json.NewEncoder(os.Stdout)
+		if err := collector.WatchNetwork(ctx, logger, filter, func(event any) error { return encoder.Encode(event) }); err != nil {
+			logger.Error("统一网络观测失败", "error", err)
+			return 1
+		}
+		return 0
 	}
 	if *tcpAccepts {
 		if *accepts || *watch || *connects || *tcpStates || *tcpSnapshot || *diagnose || *probe {

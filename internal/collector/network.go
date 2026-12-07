@@ -1,0 +1,78 @@
+package collector
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"sync"
+)
+
+// runCollectors 将多个阻塞采集器作为一组管理：一个失败，取消其余并等待资源释放。
+// 结果通道容量等于任务数，避免失败收尾时 goroutine 卡在结果发送上。
+func runCollectors(parent context.Context, collectors ...func(context.Context) error) error {
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	results := make(chan error, len(collectors))
+	for _, collect := range collectors {
+		go func(run func(context.Context) error) {
+			err := run(ctx)
+			if err == nil && ctx.Err() == nil {
+				err = fmt.Errorf("采集器意外停止")
+			}
+			results <- err
+		}(collect)
+	}
+	var first error
+	for range collectors {
+		err := <-results
+		if err != nil && first == nil {
+			first = err
+			cancel()
+		}
+	}
+	return first
+}
+
+// WatchNetwork 同时采集 TCP 状态和 TCP 接收，输出仍保持各自观测语义。
+// 并发回调通过锁串行化，确保 JSON 行不交错；不承诺跨 CPU/探针时间排序。
+func WatchNetwork(ctx context.Context, logger *slog.Logger, filter TCPFilter, emit func(any) error) error {
+	var mu sync.Mutex
+	var emitted uint64
+	send := func(event any) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if err := emit(event); err != nil {
+			return err
+		}
+		emitted++
+		return nil
+	}
+	logger.Info("启动统一 TCP 观测", "modules", []string{"tcp_state", "tcp_accept"}, "note", "两个模块全部必需，任一失败即停止整组；尚未合并连接记录")
+	defer func() { logger.Info("统一 TCP 观测已停止", "emitted", emitted) }()
+	return runCollectors(ctx,
+		func(c context.Context) error {
+			err := WatchTCPStates(c, logger, func(event TCPStateEvent) error {
+				if !filter.Match(event) {
+					return nil
+				}
+				return send(event)
+			})
+			if err != nil {
+				return fmt.Errorf("tcp_state: %w", err)
+			}
+			return nil
+		},
+		func(c context.Context) error {
+			err := WatchTCPAccepts(c, logger, func(event TCPAcceptEvent) error {
+				if !filter.Match(TCPStateEvent{Remote: event.Remote}) {
+					return nil
+				}
+				return send(event)
+			})
+			if err != nil {
+				return fmt.Errorf("tcp_accept: %w", err)
+			}
+			return nil
+		},
+	)
+}

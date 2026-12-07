@@ -14,6 +14,17 @@ GET /healthz 返回 200，表示进程存活；GET /readyz 当前返回 503，�
 
 ## 开发验证
 
+### 统一 TCP 观测入口
+
+```sh
+sudo ./bin/agent --watch-network
+sudo ./bin/agent --watch-network --remote-ip 127.0.0.1
+```
+
+同时启动 TCP 状态和 TCP 入站接收探针，stdout 按行输出 tcp_state/tcp_accept，中文日志写 stderr。任一模块加载或运行失败都会停止整组并等待探针清理；Ctrl+C 退出两组探针。回调串行化避免 JSON 行交错，不保证不同 CPU/探针的时间顺序。
+
+remote-ip/remote-port 均指观测主机的远端：入站是客户端，出站是目标服务。统一模式不支持 states 或 accept 专属过滤，以免静默隐藏另一类事件。当前只是统一采集生命周期，尚未把两个事件合成完整连接记录；入站 PID 仍在 tcp_accept 中，不会自动出现在 tcp_state 中。BTF 和 inet_csk_accept 挂载条件仍然必需，不会静默降级。
+
 ### TCP 入站端点与接收进程（需要内核 BTF，待实机验证）
 
 ```sh
