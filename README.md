@@ -14,6 +14,12 @@ GET /healthz 返回 200，表示进程存活；GET /readyz 当前返回 503，�
 
 ## 开发验证
 
+### 连接关闭摘要
+
+统一模式 --watch-network 在 TCP close 时额外输出 connection_summary，包含最新两端地址、已观测起止时间、观测持续时间、发起/接收进程证据。观察到主动 syn_sent 和 established 时输出 connect_duration_ns；这不是应用请求耗时。
+
+没有看到建立状态时 outcome=establishment_not_observed，不判定连接失败。缺少主动起点时 partial=true，入站摘要通常也为 partial。只总结已观测事件，不保证完整性；乱序旧事件被忽略，尚未关闭的连接退出时不伪造关闭摘要。缓存上限 65536，perf 报告丢失后清空；退出日志给出丢弃和仍开放的摘要数。过滤在聚合后执行，摘要遵循关闭事件的端口/IP 过滤。socket 指针复用、未报告的丢失仍可能影响聚合，暂不作为永久连接历史。
+
 ### 统一模式中的入站接收关联
 
 --watch-network 的 tcp_accept 和 tcp_state 共享会话 HMAC 密钥，输出一致的 socket_token；已收到接收事件后，同一 socket、相同端点且时间不早于接收事件的状态可增加 receiver 与 owner_status=receiver_observed。receiver 表示内核接收执行主体，不是当前唯一 FD 持有者。

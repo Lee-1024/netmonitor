@@ -43,6 +43,8 @@ func WatchNetwork(ctx context.Context, logger *slog.Logger, filter TCPFilter, em
 	ctx = context.WithValue(ctx, sessionKey{}, session)
 	var mu sync.Mutex
 	var emitted uint64
+	summaries := newSummaryCache(65536)
+	var generation uint64
 	send := func(event any) error {
 		mu.Lock()
 		defer mu.Unlock()
@@ -53,15 +55,28 @@ func WatchNetwork(ctx context.Context, logger *slog.Logger, filter TCPFilter, em
 		return nil
 	}
 	logger.Info("启动统一 TCP 观测", "modules", []string{"tcp_state", "tcp_accept"}, "note", "两个模块全部必需，任一失败即停止整组；尚未合并连接记录")
-	defer func() { logger.Info("统一 TCP 观测已停止", "emitted", emitted) }()
+	defer func() {
+		logger.Info("统一 TCP 观测已停止", "emitted", emitted, "summary_discarded", summaries.evicted, "summary_open", len(summaries.entries))
+	}()
 	return runCollectors(ctx,
 		func(c context.Context) error {
 			err := WatchTCPStates(c, logger, func(event TCPStateEvent) error {
+				if current := session.lossGeneration(); current != generation {
+					summaries.Reset()
+					generation = current
+				}
 				session.state(&event)
+				summary := summaries.Apply(event)
 				if !filter.Match(event) {
 					return nil
 				}
-				return send(event)
+				if err := send(event); err != nil {
+					return err
+				}
+				if summary != nil {
+					return send(summary)
+				}
+				return nil
 			})
 			if err != nil {
 				return fmt.Errorf("tcp_state: %w", err)

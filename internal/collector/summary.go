@@ -1,0 +1,83 @@
+package collector
+
+// ConnectionSummary 是观测窗口摘要，不以缺失 established 推断连接失败。
+type ConnectionSummary struct {
+	Kind               string        `json:"kind"`
+	SocketToken        string        `json:"socket_token"`
+	Protocol           string        `json:"protocol"`
+	Local              string        `json:"local"`
+	Remote             string        `json:"remote"`
+	FirstNS            uint64        `json:"first_observed_ns"`
+	LastNS             uint64        `json:"last_observed_ns"`
+	ObservedDurationNS uint64        `json:"observed_duration_ns"`
+	ConnectDurationNS  *uint64       `json:"connect_duration_ns,omitempty"`
+	Outcome            string        `json:"outcome"`
+	Partial            bool          `json:"partial"`
+	Initiator          *TCPInitiator `json:"initiator,omitempty"`
+	Receiver           *TCPInitiator `json:"receiver,omitempty"`
+}
+type summaryEntry struct {
+	s                    ConnectionSummary
+	last                 uint64
+	started, established bool
+}
+type summaryCache struct {
+	entries map[string]*summaryEntry
+	limit   int
+	evicted uint64
+}
+
+func newSummaryCache(limit int) *summaryCache {
+	return &summaryCache{entries: map[string]*summaryEntry{}, limit: limit}
+}
+func (c *summaryCache) Reset() { c.evicted += uint64(len(c.entries)); clear(c.entries) }
+
+// Apply 由单个状态消费协程调用；乱序旧事件不覆盖新状态，缓存有界。
+func (c *summaryCache) Apply(e TCPStateEvent) *ConnectionSummary {
+	if e.SocketToken == "" {
+		return nil
+	}
+	entry := c.entries[e.SocketToken]
+	if entry != nil && e.KernelNS < entry.last {
+		return nil
+	}
+	start := e.OldState == "close" && e.NewState == "syn_sent"
+	if entry == nil || start {
+		if entry != nil {
+			delete(c.entries, e.SocketToken)
+			c.evicted++
+		}
+		if len(c.entries) >= c.limit {
+			c.Reset()
+		}
+		entry = &summaryEntry{s: ConnectionSummary{Kind: "connection_summary", SocketToken: e.SocketToken, Protocol: "tcp", FirstNS: e.KernelNS, Partial: !start, Outcome: "establishment_not_observed"}, started: start}
+		c.entries[e.SocketToken] = entry
+	}
+	entry.last = e.KernelNS
+	entry.s.LastNS = e.KernelNS
+	entry.s.Local = e.Local
+	entry.s.Remote = e.Remote
+	if e.Initiator != nil {
+		copy := *e.Initiator
+		entry.s.Initiator = &copy
+	}
+	if e.Receiver != nil {
+		copy := *e.Receiver
+		entry.s.Receiver = &copy
+	}
+	if e.NewState == "established" && !entry.established {
+		entry.established = true
+		entry.s.Outcome = "established_observed"
+		if entry.started {
+			duration := e.KernelNS - entry.s.FirstNS
+			entry.s.ConnectDurationNS = &duration
+		}
+	}
+	if e.NewState != "close" {
+		return nil
+	}
+	entry.s.ObservedDurationNS = e.KernelNS - entry.s.FirstNS
+	delete(c.entries, e.SocketToken)
+	result := entry.s
+	return &result
+}

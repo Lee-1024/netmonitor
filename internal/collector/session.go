@@ -10,9 +10,10 @@ type sessionKey struct{}
 
 // networkSession 只存在于本次统一采集，密钥和接收缓存不会跨运行复用。
 type networkSession struct {
-	secret    []byte
-	mu        sync.Mutex
-	receivers map[string]TCPAcceptEvent
+	generation uint64
+	secret     []byte
+	mu         sync.Mutex
+	receivers  map[string]TCPAcceptEvent
 }
 
 func newNetworkSession() (*networkSession, error) {
@@ -26,7 +27,17 @@ func sessionFrom(ctx context.Context) (*networkSession, error) {
 	}
 	return newNetworkSession()
 }
-func (s *networkSession) reset() { s.mu.Lock(); defer s.mu.Unlock(); clear(s.receivers) }
+func (s *networkSession) reset() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	clear(s.receivers)
+	s.generation++
+}
+func (s *networkSession) lossGeneration() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.generation
+}
 func (s *networkSession) accept(e TCPAcceptEvent) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
