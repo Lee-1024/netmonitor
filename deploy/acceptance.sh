@@ -25,15 +25,41 @@ p=pathlib.Path(sys.argv[1]); admin=secrets.token_hex(32); agent=secrets.token_he
 (p/'agent.header').write_text('Authorization: Bearer '+agent)
 PY
 chmod 600 "$work"/*header "$work/credentials.json"
-port=${ACCEPTANCE_PORT:-18080}
-base="http://127.0.0.1:$port"
+port=${ACCEPTANCE_PORT:-0}
+# 回环请求直接连接测试服务，避免环境中的 HTTP 代理接管请求。
+curl() { command curl --noproxy '*' --max-time 5 "$@"; }
 "$work/server" --listen "127.0.0.1:$port" --credentials-file "$work/credentials.json" --db "$work/events.db" >"$work/server.log" 2>&1 &
 server_pid=$!
+startup_failed() {
+  echo "验收服务启动失败（请求监听 127.0.0.1:$port），服务日志如下" >&2
+  cat "$work/server.log" >&2
+  exit 1
+}
+ready=0
 for attempt in {1..50}; do
-  kill -0 "$server_pid"
-  if curl -fsS "$base/readyz" >"$work/ready.json"; then break; fi
+  kill -0 "$server_pid" 2>/dev/null || startup_failed
+  # 等待本次进程报告实际监听地址，再发起就绪请求。
+  listen=$(python3 - "$work/server.log" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding='utf-8') as log:
+    for line in log:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if record.get('msg') == '中央服务已启动':
+            print(record['listen'])
+            break
+PY
+  )
+  if [[ -n "$listen" ]] && curl -fs "http://$listen/readyz" >"$work/ready.json"; then
+    base="http://$listen"
+    ready=1
+    break
+  fi
   sleep 0.2
 done
+[[ $ready == 1 ]] || startup_failed
 curl -fsS "$base/healthz"
 curl -fsS "$base/readyz"
 [[ $(curl -s -o /dev/null -w '%{http_code}' "$base/api/v1/events") == 401 ]]

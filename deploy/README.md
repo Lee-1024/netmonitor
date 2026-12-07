@@ -13,4 +13,4 @@ SSL_CERT_FILE=/etc/netmonitor/ca.pem
 
 配置完成后执行 `systemctl enable --now netmonitor-agent netmonitor-updater`。Agent 以 root 运行以采集 eBPF；更新器以 root 切换版本并重启 Agent。不要赋予普通用户修改安装目录、unit、环境文件或公钥的权限。更新器仍须对制品进行独立验签，导入清单不表示升级已成功。
 
-`bash deploy/acceptance.sh` 执行 Go 测试、构建与本地授权/幂等接口验收。`PROBE_EBPF=1 BUILD_WEB=1 bash deploy/acceptance.sh` 额外实际探测 eBPF 并构建前端。eBPF 探测须在适配 Linux 内核和权限下运行；脚本不会执行真实升级。`ACCEPTANCE_PORT` 可覆盖默认 loopback 18080 端口。临时目录保留测试凭据、数据库与日志供核验，请验收后按本机安全流程清理。
+`bash deploy/acceptance.sh` 执行 Go 测试、构建与本地授权/幂等接口验收。`PROBE_EBPF=1 BUILD_WEB=1 bash deploy/acceptance.sh` 额外实际探测 eBPF 并构建前端。eBPF 探测须在适配 Linux 内核和权限下运行；脚本不会执行真实升级。`ACCEPTANCE_PORT` 可指定固定回环端口，默认由系统分配。临时目录保留测试凭据、数据库与日志供核验，请验收后按本机安全流程清理。

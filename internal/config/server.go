@@ -53,8 +53,8 @@ func ParseServer(args []string) (Server, error) {
 		return c, fmt.Errorf("listen 必须为 host:port: %w", err)
 	}
 	n, err := strconv.Atoi(port)
-	if err != nil || n < 1 || n > 65535 {
-		return c, fmt.Errorf("listen 端口必须在 1–65535 范围")
+	if err != nil || n < 0 || n > 65535 {
+		return c, fmt.Errorf("listen 端口必须在 0–65535 范围，0 表示由系统分配")
 	}
 	switch c.LogLevel {
 	case "debug", "info", "warn", "error":
