@@ -54,7 +54,7 @@ func WatchNetwork(ctx context.Context, logger *slog.Logger, filter TCPFilter, em
 		emitted++
 		return nil
 	}
-	logger.Info("启动统一 TCP 观测", "modules", []string{"tcp_state", "tcp_accept"}, "note", "两个模块全部必需，任一失败即停止整组；尚未合并连接记录")
+	logger.Info("启动统一 TCP 观测", "modules", []string{"tcp_state", "tcp_accept"}, "note", "两个模块全部必需；会话内关联接收证据并输出关闭摘要，不代表完整审计")
 	defer func() {
 		logger.Info("统一 TCP 观测已停止", "emitted", emitted, "summary_discarded", summaries.evicted, "summary_open", len(summaries.entries))
 	}()

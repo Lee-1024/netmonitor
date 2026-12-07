@@ -32,13 +32,24 @@ func NewHandler(logger *slog.Logger) http.Handler {
 
 // Run 负责监听及优雅退出。取消上下文后停止接收新请求，最多等待十秒。
 func Run(ctx context.Context, address string, logger *slog.Logger) error {
+	return RunHandler(ctx, address, logger, NewHandler(logger), "", "")
+}
+
+// RunHandler 共用优雅退出逻辑，TLS 证书配置由启动层验证。
+func RunHandler(ctx context.Context, address string, logger *slog.Logger, handler http.Handler, cert, key string) error {
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{Handler: NewHandler(logger), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
+	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
 	done := make(chan error, 1)
-	go func() { done <- srv.Serve(listener) }()
+	go func() {
+		if cert != "" {
+			done <- srv.ServeTLS(listener, cert, key)
+		} else {
+			done <- srv.Serve(listener)
+		}
+	}()
 	logger.Info("中央服务已启动", "listen", listener.Addr().String())
 	select {
 	case err := <-done:

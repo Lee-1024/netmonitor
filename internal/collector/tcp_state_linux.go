@@ -90,7 +90,7 @@ func WatchTCPStates(ctx context.Context, logger *slog.Logger, emit func(TCPState
 		case <-done:
 		}
 	}()
-	logger.Info("TCP 状态追踪已启动", "note", "主动连接记录 SYN_SENT 执行主体；不代表唯一持有者，入站归属尚未实现")
+	logger.Info("TCP 状态追踪已启动", "note", "主动连接记录 SYN_SENT 执行主体；统一网络模式可补接收证据，不代表唯一 socket 持有者")
 	owners := newInitiatorCache(65536)
 	var lost uint64
 	defer func() { logger.Info("TCP 状态追踪已停止", "lost_samples", lost) }()

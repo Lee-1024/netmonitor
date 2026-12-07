@@ -1,0 +1,19 @@
+[Unit]
+Description=Netmonitor Linux Agent
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/netmonitor/agent.env
+ConditionPathExists=/etc/netmonitor/agent.token
+
+[Service]
+Type=simple
+User=root
+EnvironmentFile=/etc/netmonitor/agent.env
+ExecStart=/opt/netmonitor/current/agent --run --server ${SERVER_URL} --host-id ${HOST_ID} --token-file /etc/netmonitor/agent.token --spool-dir /var/lib/netmonitor/spool
+Restart=on-failure
+RestartSec=5
+UMask=0077
+LimitMEMLOCK=infinity
+
+[Install]
+WantedBy=multi-user.target

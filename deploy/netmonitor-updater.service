@@ -1,0 +1,19 @@
+[Unit]
+Description=Netmonitor signed update supervisor
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/netmonitor/agent.env
+ConditionPathExists=/etc/netmonitor/agent.token
+ConditionPathExists=/etc/netmonitor/release-public.pem
+
+[Service]
+Type=simple
+User=root
+EnvironmentFile=/etc/netmonitor/agent.env
+ExecStart=/opt/netmonitor/updater --server ${SERVER_URL} --host-id ${HOST_ID} --token-file /etc/netmonitor/agent.token --public-key-file /etc/netmonitor/release-public.pem --install-dir /opt/netmonitor
+Restart=on-failure
+RestartSec=10
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

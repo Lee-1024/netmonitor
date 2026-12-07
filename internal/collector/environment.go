@@ -31,7 +31,7 @@ type Environment struct {
 // ProbeEnvironment 仅读取元数据，不执行 os-release 内容，也不根据内核版本猜测 helper 能力。
 // root 参数便于使用测试文件系统；实际 Agent 使用 os.DirFS("/")。
 func ProbeEnvironment(goos, arch string, root fs.FS) Environment {
-	report := Environment{OS: goos, Arch: arch, CollectionStatus: "not_implemented", Diagnostics: []string{}, BTF: Capability{Status: "not_checked", Reason: "尚未检查"}}
+	report := Environment{OS: goos, Arch: arch, CollectionStatus: "not_started", Diagnostics: []string{}, BTF: Capability{Status: "not_checked", Reason: "尚未检查"}}
 	if goos != "linux" {
 		report.CollectionStatus = "unsupported_os"
 		report.Diagnostics = append(report.Diagnostics, "采集仅支持 Linux；当前仅输出环境诊断")
@@ -82,7 +82,7 @@ func ProbeEnvironment(goos, arch string, root fs.FS) Environment {
 	default:
 		report.BTF = Capability{Status: "error", Reason: err.Error()}
 	}
-	report.Diagnostics = append(report.Diagnostics, "实际网络采集尚未实现；可使用 --probe-ebpf 单独探测 program/map/helper 能力")
+	report.Diagnostics = append(report.Diagnostics, "当前仅为环境诊断，未启动探针；--probe-ebpf 探测能力，--run 启动托管 TCP 采集")
 	return report
 }
 

@@ -1,0 +1,244 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"netmonitor/internal/logging"
+	"netmonitor/internal/updater"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+)
+
+func main() {
+	logger, _ := logging.New(os.Stderr, "info", "updater")
+	if e := run(); e != nil {
+		logger.Error("升级器退出", "error", e)
+		os.Exit(1)
+	}
+}
+func run() error {
+	server := flag.String("server", "", "控制端地址")
+	host := flag.String("host-id", "", "主机标识")
+	tokenFile := flag.String("token-file", "", "令牌文件")
+	keyFile := flag.String("public-key-file", "", "PKIX PEM 公钥")
+	dir := flag.String("install-dir", "/opt/netmonitor", "安装目录")
+	interval := flag.Duration("interval", 30*time.Second, "轮询间隔")
+	flag.Parse()
+	if *interval < time.Second || *host == "" {
+		return fmt.Errorf("主机标识或轮询间隔无效")
+	}
+	if e := updater.ValidateURL(*server); e != nil {
+		return e
+	}
+	token, e := os.ReadFile(*tokenFile)
+	if e != nil {
+		return e
+	}
+	auth := strings.TrimSpace(string(token))
+	if auth == "" {
+		return fmt.Errorf("令牌为空")
+	}
+	keyBytes, e := os.ReadFile(*keyFile)
+	if e != nil {
+		return e
+	}
+	block, _ := pem.Decode(keyBytes)
+	if block == nil {
+		return fmt.Errorf("公钥 PEM 无效")
+	}
+	parsed, e := x509.ParsePKIXPublicKey(block.Bytes)
+	if e != nil {
+		return e
+	}
+	key, ok := parsed.(ed25519.PublicKey)
+	if !ok {
+		return fmt.Errorf("公钥必须为 Ed25519")
+	}
+	if e = os.MkdirAll(*dir, 0755); e != nil {
+		return e
+	}
+	unlock, e := acquireLock(filepath.Join(*dir, "updater.lock"))
+	if e != nil {
+		return e
+	}
+	defer unlock()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	client := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return fmt.Errorf("控制端禁止重定向") }}
+	base := strings.TrimRight(*server, "/")
+	call := func(method, path string, v any, out any) error {
+		var b bytes.Buffer
+		if v != nil {
+			if e := json.NewEncoder(&b).Encode(v); e != nil {
+				return e
+			}
+		}
+		req, e := http.NewRequestWithContext(ctx, method, base+path, &b)
+		if e != nil {
+			return e
+		}
+		req.Header.Set("Authorization", "Bearer "+auth)
+		req.Header.Set("Content-Type", "application/json")
+		res, e := client.Do(req)
+		if e != nil {
+			return e
+		}
+		defer res.Body.Close()
+		if res.StatusCode < 200 || res.StatusCode >= 300 {
+			return fmt.Errorf("控制端响应 %d", res.StatusCode)
+		}
+		if out != nil {
+			return json.NewDecoder(io.LimitReader(res.Body, 1024*1024)).Decode(out)
+		}
+		return nil
+	}
+	m := updater.Manager{Dir: *dir, Key: key, Service: updater.SystemdService{}}
+	recoveryCtx, recoveryCancel := context.WithTimeout(ctx, time.Minute)
+	e = m.Recover(recoveryCtx)
+	recoveryCancel()
+	if e != nil {
+		return fmt.Errorf("恢复事务失败：%w", e)
+	}
+	lastPath := filepath.Join(*dir, "last-upgrade-id")
+	saved, _ := os.ReadFile(lastPath)
+	last := string(saved)
+	// 终态先写本地 outbox，网络中断时在下次轮询前重试，不能永久遗失成功/回滚状态。
+	outboxPath := filepath.Join(*dir, "pending-status.json")
+	if recovered, err := m.ReadResult(); err != nil {
+		return err
+	} else if recovered != nil && recovered.ID != "" && recovered.ID != last {
+		if err := saveStatus(outboxPath, recovered); err != nil {
+			return err
+		}
+		last = recovered.ID
+		if err := saveBytes(lastPath, []byte(last)); err != nil {
+			return err
+		}
+	}
+	type statusReport struct {
+		ID      string `json:"id"`
+		Status  string `json:"status"`
+		Message string `json:"message"`
+	}
+	flushStatus := func() error {
+		data, err := os.ReadFile(outboxPath)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var status statusReport
+		if err = json.Unmarshal(data, &status); err != nil {
+			return err
+		}
+		if err = call("POST", "/api/v1/agent/upgrades/"+url.PathEscape(status.ID)+"/status", map[string]string{"status": status.Status, "message": status.Message}, nil); err != nil {
+			return err
+		}
+		return os.Remove(outboxPath)
+	}
+	for {
+		if err := flushStatus(); err != nil {
+			log.Print("重试升级状态失败：", err)
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(*interval):
+			}
+			continue
+		}
+		var envelope struct {
+			Item *updater.Manifest `json:"item"`
+		}
+		if e = call("GET", "/api/v1/agent/upgrades?host_id="+url.QueryEscape(*host), nil, &envelope); e != nil {
+			log.Print("轮询失败：", e)
+		} else if item := envelope.Item; item != nil && item.ID != last {
+			if item.HostID != *host || item.ID == "" {
+				log.Print("拒绝主机标识不匹配的任务")
+			} else {
+				m.Report = func(status, message string) {
+					log.Print(message)
+					if e := call("POST", "/api/v1/agent/upgrades/"+url.PathEscape(item.ID)+"/status", map[string]string{"status": status, "message": message}, nil); e != nil {
+						log.Print("状态上报失败：", e)
+					}
+				}
+				applyCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+				e = m.Apply(applyCtx, *item)
+				cancel()
+				// 事务仍存在说明恢复未完成，不可进入下一任务；让 supervisor 重启并恢复。
+				if _, journalErr := os.Stat(filepath.Join(*dir, "transaction.json")); journalErr == nil {
+					return fmt.Errorf("升级事务未恢复完成，停止轮询等待恢复: %v", e)
+				} else if !os.IsNotExist(journalErr) {
+					return journalErr
+				}
+				if e != nil {
+					if !errors.Is(e, updater.ErrRolledBack) {
+						m.Report("failed", e.Error())
+					}
+				}
+				final := statusReport{ID: item.ID, Status: "succeeded", Message: "本地升级与进程健康检查通过"}
+				if errors.Is(e, updater.ErrRolledBack) {
+					final.Status = "rolled_back"
+					final.Message = "新版本未通过检查，旧版本已恢复"
+				} else if e != nil {
+					final.Status = "failed"
+					final.Message = e.Error()
+				}
+				if err := saveStatus(outboxPath, final); err != nil {
+					return err
+				}
+				last = item.ID
+				if e = saveBytes(lastPath, []byte(last)); e != nil {
+					return fmt.Errorf("保存任务标识失败：%w", e)
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(*interval):
+		}
+	}
+}
+
+// 本地任务凭据和状态持久化使用同目录临时文件，避免半写 JSON。
+func saveStatus(path string, v any) error {
+	b, e := json.Marshal(v)
+	if e != nil {
+		return e
+	}
+	return saveBytes(path, b)
+}
+func saveBytes(path string, b []byte) error {
+	f, e := os.OpenFile(path+".tmp", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
+	if e != nil {
+		return e
+	}
+	_, e = f.Write(b)
+	if e == nil {
+		e = f.Sync()
+	}
+	closeErr := f.Close()
+	if e != nil {
+		return e
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(path+".tmp", path)
+}

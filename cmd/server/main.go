@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -33,7 +34,31 @@ func run() int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := server.Run(ctx, cfg.Listen, logger); err != nil {
+	handler := server.NewHandler(logger)
+	if cfg.Credentials != "" {
+		var credentials struct {
+			Admin  string            `json:"admin_token"`
+			Agents map[string]string `json:"agents"`
+		}
+		data, err := os.ReadFile(cfg.Credentials)
+		if err != nil {
+			logger.Error("读取凭据失败", "error", err)
+			return 2
+		}
+		if err = json.Unmarshal(data, &credentials); err != nil {
+			logger.Error("凭据格式错误", "error", err)
+			return 2
+		}
+		platform, err := server.OpenPlatform(server.PlatformOptions{DBPath: cfg.DBPath, AdminToken: credentials.Admin, AgentTokens: credentials.Agents, MaxEvents: cfg.MaxEvents, WebDir: cfg.WebDir, ArtifactDir: cfg.ArtifactDir}, logger)
+		if err != nil {
+			logger.Error("启动管理平台失败", "error", err)
+			return 1
+		}
+		defer platform.Close()
+		handler = platform.Handler()
+		logger.Info("管理平台已启用", "storage", "sqlite_preview", "max_events", cfg.MaxEvents)
+	}
+	if err := server.RunHandler(ctx, cfg.Listen, logger, handler, cfg.TLSCert, cfg.TLSKey); err != nil {
 		logger.Error("中央服务运行失败", "error", err)
 		return 1
 	}

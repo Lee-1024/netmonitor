@@ -2,6 +2,7 @@
 /docs/
 /bin/
 /dist/
+/web/dist/
 /build/
 /coverage/
 *.test
@@ -12,6 +13,10 @@
 /tmp/
 /.cache/
 /artifacts/
+/secrets/
+/config/credentials.json
+*.token
+*.env
 *.prof
 coverage.xml
 playwright-report/

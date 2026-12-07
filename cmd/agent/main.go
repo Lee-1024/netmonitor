@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"netmonitor/internal/buildinfo"
 	"netmonitor/internal/collector"
 	"netmonitor/internal/logging"
+	"netmonitor/internal/pipeline"
 	"os"
 	"os/signal"
 	"runtime"
@@ -18,6 +20,13 @@ func main() { os.Exit(run()) }
 
 func run() int {
 	fs := flag.NewFlagSet("agent", flag.ContinueOnError)
+	version := fs.Bool("version", false, "输出构建版本")
+	managed := fs.Bool("run", false, "持续采集并通过持久队列上传管理平台")
+	serverURL := fs.String("server", "", "管理平台 HTTPS 地址")
+	hostID := fs.String("host-id", "", "已注册主机标识")
+	tokenFile := fs.String("token-file", "", "该主机令牌文件")
+	spoolDir := fs.String("spool-dir", "data/spool", "持久队列目录")
+	allowInsecure := fs.Bool("allow-insecure-http", false, "仅实验环境允许明文 HTTP")
 	network := fs.Bool("watch-network", false, "同时追踪 TCP 状态与入站接收，任一模块失败停止整组")
 	diagnose := fs.Bool("diagnose", false, "输出主机环境诊断 JSON 后退出")
 	probe := fs.Bool("probe-ebpf", false, "实际探测 eBPF 能力（临时创建 BPF 对象）")
@@ -50,6 +59,27 @@ func run() int {
 	if fs.NArg() != 0 {
 		logger.Error("不支持位置参数")
 		return 2
+	}
+	if *version {
+		fmt.Println(buildinfo.Version)
+		return 0
+	}
+	if *managed {
+		if *network || *watch || *connects || *tcpStates || *tcpSnapshot || *accepts || *tcpAccepts || *diagnose || *probe || *states != "" || *remoteIP != "" || *remotePort != 0 || *localPort != 0 || *eitherPort != 0 || *acceptPID != 0 || *acceptComm != "" {
+			logger.Error("托管模式不能与诊断/过滤模式组合")
+			return 2
+		}
+		if *hostID == "" {
+			logger.Error("托管模式必须指定 host-id")
+			return 2
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if err := runManaged(ctx, logger, pipeline.Options{ServerURL: *serverURL, HostID: *hostID, TokenFile: *tokenFile, SpoolDir: *spoolDir, AllowInsecure: *allowInsecure}); err != nil {
+			logger.Error("托管采集退出", "error", err)
+			return 1
+		}
+		return 0
 	}
 	if !*tcpStates && !*network && (*remoteIP != "" || *remotePort != 0 || *localPort != 0 || *eitherPort != 0 || *states != "") {
 		logger.Error("地址和端口筛选适用于 --watch-tcp-states 或 --watch-network；状态筛选仅适用于前者")
@@ -232,7 +262,7 @@ func run() int {
 		return 0
 	}
 	if !*diagnose && !*probe {
-		logger.Error("实际采集尚未实现，请使用 --diagnose 检查环境")
+		logger.Error("请选择 --run 托管采集、--watch-network 本地采集或 --diagnose 环境诊断")
 		return 2
 	}
 	report := collector.ProbeEnvironment(runtime.GOOS, runtime.GOARCH, os.DirFS("/"))

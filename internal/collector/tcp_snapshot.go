@@ -13,6 +13,7 @@ import (
 
 // TCPConnection 是当前网络命名空间的瞬时连接，不能推断连接发起方向或开始时间。
 type TCPConnection struct {
+	Kind   string     `json:"kind"`
 	Source string     `json:"source"`
 	Local  string     `json:"local"`
 	Remote string     `json:"remote"`
@@ -61,7 +62,7 @@ func ReadTCPSnapshot(root fs.FS) ([]TCPConnection, error) {
 			if !ok {
 				state = "unknown_" + fields[3]
 			}
-			rows = append(rows, TCPConnection{Source: "proc_snapshot", Local: local, Remote: remote, State: state, Inode: fields[9], Owners: []TCPOwner{}})
+			rows = append(rows, TCPConnection{Kind: "tcp_snapshot", Source: "proc_snapshot", Local: local, Remote: remote, State: state, Inode: fields[9], Owners: []TCPOwner{}})
 		}
 		err = scanner.Err()
 		f.Close()

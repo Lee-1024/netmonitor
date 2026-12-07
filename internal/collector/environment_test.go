@@ -16,7 +16,7 @@ func TestProbeEnvironment(t *testing.T) {
 	if report.OSID != "ubuntu" || report.KernelRelease != "5.4.0-test" || report.BTF.Status != "available" {
 		t.Fatalf("错误环境报告: %+v", report)
 	}
-	if report.CollectionStatus != "not_implemented" {
+	if report.CollectionStatus != "not_started" {
 		t.Fatal("不能将文件存在冒充采集已启用")
 	}
 	delete(files, "sys/kernel/btf/vmlinux")
