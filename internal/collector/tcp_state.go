@@ -22,6 +22,7 @@ type TCPStateEvent struct {
 	OwnerStatus string        `json:"owner_status"`
 	SocketToken string        `json:"socket_token,omitempty"`
 	Initiator   *TCPInitiator `json:"initiator,omitempty"`
+	Receiver    *TCPInitiator `json:"receiver,omitempty"`
 }
 
 type tcpStateLayout struct {

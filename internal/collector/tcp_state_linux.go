@@ -5,7 +5,6 @@ package collector
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -43,10 +42,11 @@ func WatchTCPStates(ctx context.Context, logger *slog.Logger, emit func(TCPState
 	if int(socketOffset)+8 > layout.Size {
 		return fmt.Errorf("socket 字段超出事件范围")
 	}
-	secret := make([]byte, 32)
-	if _, err := rand.Read(secret); err != nil {
+	session, err := sessionFrom(ctx)
+	if err != nil {
 		return fmt.Errorf("创建采集会话密钥: %w", err)
 	}
+	secret := session.secret
 	if err = rlimit.RemoveMemlock(); err != nil {
 		return err
 	}
@@ -103,6 +103,7 @@ func WatchTCPStates(ctx context.Context, logger *slog.Logger, emit func(TCPState
 			return err
 		}
 		if record.LostSamples > 0 {
+			session.reset()
 			owners.Reset()
 			lost += record.LostSamples
 			logger.Warn("TCP 状态事件丢失", "lost_samples", record.LostSamples, "total_lost", lost)

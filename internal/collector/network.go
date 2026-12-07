@@ -36,6 +36,11 @@ func runCollectors(parent context.Context, collectors ...func(context.Context) e
 // WatchNetwork 同时采集 TCP 状态和 TCP 接收，输出仍保持各自观测语义。
 // 并发回调通过锁串行化，确保 JSON 行不交错；不承诺跨 CPU/探针时间排序。
 func WatchNetwork(ctx context.Context, logger *slog.Logger, filter TCPFilter, emit func(any) error) error {
+	session, err := newNetworkSession()
+	if err != nil {
+		return fmt.Errorf("创建网络会话: %w", err)
+	}
+	ctx = context.WithValue(ctx, sessionKey{}, session)
 	var mu sync.Mutex
 	var emitted uint64
 	send := func(event any) error {
@@ -52,6 +57,7 @@ func WatchNetwork(ctx context.Context, logger *slog.Logger, filter TCPFilter, em
 	return runCollectors(ctx,
 		func(c context.Context) error {
 			err := WatchTCPStates(c, logger, func(event TCPStateEvent) error {
+				session.state(&event)
 				if !filter.Match(event) {
 					return nil
 				}
@@ -64,6 +70,7 @@ func WatchNetwork(ctx context.Context, logger *slog.Logger, filter TCPFilter, em
 		},
 		func(c context.Context) error {
 			err := WatchTCPAccepts(c, logger, func(event TCPAcceptEvent) error {
+				session.accept(event)
 				if !filter.Match(TCPStateEvent{Local: event.Local, Remote: event.Remote}) {
 					return nil
 				}

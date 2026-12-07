@@ -14,6 +14,12 @@ GET /healthz 返回 200，表示进程存活；GET /readyz 当前返回 503，�
 
 ## 开发验证
 
+### 统一模式中的入站接收关联
+
+--watch-network 的 tcp_accept 和 tcp_state 共享会话 HMAC 密钥，输出一致的 socket_token；已收到接收事件后，同一 socket、相同端点且时间不早于接收事件的状态可增加 receiver 与 owner_status=receiver_observed。receiver 表示内核接收执行主体，不是当前唯一 FD 持有者。
+
+不追溯改写已经输出的 established 事件（它通常早于应用 accept）；跨 perf 通道乱序也可能导致部分状态无法关联。缓存最多 65536 条，关闭、重新主动连接、perf 丢失时清理，证据最长有效一小时。指针复用及未观测丢失仍是限制，不是永久连接 ID。单独运行两种模式密钥不同，不跨进程关联。尚未合并 syscall FD，也未建立完整连接历史记录。
+
 ### 按服务端口查看两端事件
 
 ```sh

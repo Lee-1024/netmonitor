@@ -10,16 +10,17 @@ import (
 // TCPAcceptEvent 表示 TCP 内核接收函数返回了新 socket，早于 syscall 安装 FD。
 // 不保证随后 accept 系统调用一定成功，也不将 PID 当作永久进程身份。
 type TCPAcceptEvent struct {
-	Kind     string `json:"kind"`
-	KernelNS uint64 `json:"kernel_ns"`
-	PID      uint32 `json:"pid"`
-	TID      uint32 `json:"tid"`
-	UID      uint32 `json:"uid"`
-	Comm     string `json:"comm"`
-	Protocol string `json:"protocol"`
-	Local    string `json:"local"`
-	Remote   string `json:"remote"`
-	Status   string `json:"status"`
+	SocketToken string `json:"socket_token,omitempty"`
+	Kind        string `json:"kind"`
+	KernelNS    uint64 `json:"kernel_ns"`
+	PID         uint32 `json:"pid"`
+	TID         uint32 `json:"tid"`
+	UID         uint32 `json:"uid"`
+	Comm        string `json:"comm"`
+	Protocol    string `json:"protocol"`
+	Local       string `json:"local"`
+	Remote      string `json:"remote"`
+	Status      string `json:"status"`
 }
 
 type socketLayout struct{ Size, Family, LocalPort, RemotePort, Local4, Remote4, Local6, Remote6 int }
