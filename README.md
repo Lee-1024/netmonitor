@@ -14,6 +14,15 @@ GET /healthz 返回 200，表示进程存活；GET /readyz 当前返回 503，�
 
 ## 开发验证
 
+### 按服务端口查看两端事件
+
+```sh
+sudo ./bin/agent --watch-network --port 8089
+sudo ./bin/agent --watch-network --local-port 8089
+```
+
+--port 匹配本地或远端任一端口，因此本机 curl 的客户端状态、server 的服务端状态与 tcp_accept 都可显示；--local-port 仅显示服务端视角。与 --remote-ip/--remote-port 同时指定时条件按 AND 组合。支持 IPv4/IPv6，0 表示不限，仅过滤用户态输出。--watch-tcp-states 同样支持这两个参数。初始 local=IP:0 的事件可能不匹配仅本地端口筛选，这是内核尚未分配端口的实际状态。
+
 ### 统一 TCP 观测入口
 
 ```sh

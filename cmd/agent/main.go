@@ -31,6 +31,8 @@ func run() int {
 	tcpStates := fs.Bool("watch-tcp-states", false, "实时采集 TCP 状态变化和两端地址")
 	remoteIP := fs.String("remote-ip", "", "TCP 状态输出筛选：远端 IP")
 	remotePort := fs.Int("remote-port", 0, "TCP 状态输出筛选：远端端口，0 不限")
+	localPort := fs.Int("local-port", 0, "TCP 输出筛选：本地端口，0 不限")
+	eitherPort := fs.Int("port", 0, "TCP 输出筛选：本地或远端任一端口，0 不限")
 	states := fs.String("states", "", "TCP 状态输出筛选：逗号分隔的新状态")
 	tcpSnapshot := fs.Bool("tcp-snapshot", false, "查询当前网络命名空间 TCP 存量连接及进程")
 	level := fs.String("log-level", "info", "日志级别 debug/info/warn/error")
@@ -49,8 +51,8 @@ func run() int {
 		logger.Error("不支持位置参数")
 		return 2
 	}
-	if !*tcpStates && !*network && (*remoteIP != "" || *remotePort != 0 || *states != "") {
-		logger.Error("地址和状态筛选仅适用于 --watch-tcp-states")
+	if !*tcpStates && !*network && (*remoteIP != "" || *remotePort != 0 || *localPort != 0 || *eitherPort != 0 || *states != "") {
+		logger.Error("地址和端口筛选适用于 --watch-tcp-states 或 --watch-network；状态筛选仅适用于前者")
 		return 2
 	}
 	if *network {
@@ -62,11 +64,12 @@ func run() int {
 			logger.Error("统一模式当前仅支持 remote-ip 和 remote-port 过滤，避免静默丢弃另一类事件")
 			return 2
 		}
-		filter, err := collector.NewTCPFilter(*remoteIP, *remotePort, "")
+		filter, err := collector.NewTCPFilterWithPorts(*remoteIP, *remotePort, *localPort, *eitherPort, "")
 		if err != nil {
 			logger.Error("网络筛选配置错误", "error", err)
 			return 2
 		}
+		logger.Info("统一网络输出筛选", "remote_ip", *remoteIP, "remote_port", *remotePort, "local_port", *localPort, "port", *eitherPort, "scope", "用户态输出")
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		encoder := json.NewEncoder(os.Stdout)
@@ -136,7 +139,7 @@ func run() int {
 		logger.Error("accept 筛选参数仅适用于 --watch-accepts")
 		return 2
 	}
-	filter, err := collector.NewTCPFilter(*remoteIP, *remotePort, *states)
+	filter, err := collector.NewTCPFilterWithPorts(*remoteIP, *remotePort, *localPort, *eitherPort, *states)
 	if err != nil {
 		logger.Error("TCP 筛选配置错误", "error", err)
 		return 2
@@ -216,7 +219,7 @@ func run() int {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		encoder := json.NewEncoder(os.Stdout)
-		logger.Info("TCP 输出筛选", "remote_ip", *remoteIP, "remote_port", *remotePort, "states", *states, "scope", "用户态输出")
+		logger.Info("TCP 输出筛选", "remote_ip", *remoteIP, "remote_port", *remotePort, "local_port", *localPort, "port", *eitherPort, "states", *states, "scope", "用户态输出")
 		if err := collector.WatchTCPStates(ctx, logger, func(event collector.TCPStateEvent) error {
 			if !filter.Match(event) {
 				return nil

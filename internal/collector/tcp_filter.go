@@ -12,13 +12,25 @@ import (
 
 // TCPFilter 是用户态输出筛选，不降低内核采集量；仅对远端地址/端口及新状态匹配。
 type TCPFilter struct {
-	remote netip.Addr
-	port   uint16
-	states map[string]bool
+	remote     netip.Addr
+	port       uint16
+	localPort  uint16
+	eitherPort uint16
+	states     map[string]bool
 }
 
 func NewTCPFilter(remote string, port int, states string) (TCPFilter, error) {
+	return NewTCPFilterWithPorts(remote, port, 0, 0, states)
+}
+
+// NewTCPFilterWithPorts 的所有非空条件按 AND 组合，eitherPort 内部按两端 OR 匹配。
+func NewTCPFilterWithPorts(remote string, port, localPort, eitherPort int, states string) (TCPFilter, error) {
 	f := TCPFilter{states: map[string]bool{}}
+	if localPort < 0 || localPort > 65535 || eitherPort < 0 || eitherPort > 65535 {
+		return f, fmt.Errorf("local-port 和 port 必须为 0–65535，0 表示不限")
+	}
+	f.localPort = uint16(localPort)
+	f.eitherPort = uint16(eitherPort)
 	if remote != "" {
 		addr, err := netip.ParseAddr(remote)
 		if err != nil {
@@ -53,12 +65,24 @@ func (f TCPFilter) Match(e TCPStateEvent) bool {
 	if len(f.states) > 0 && !f.states[e.NewState] {
 		return false
 	}
-	if !f.remote.IsValid() && f.port == 0 {
+	if !f.remote.IsValid() && f.port == 0 && f.localPort == 0 && f.eitherPort == 0 {
 		return true
 	}
 	endpoint, err := netip.ParseAddrPort(e.Remote)
 	if err != nil {
 		return false
+	}
+	if f.localPort != 0 || f.eitherPort != 0 {
+		local, err := netip.ParseAddrPort(e.Local)
+		if err != nil {
+			return false
+		}
+		if f.localPort != 0 && local.Port() != f.localPort {
+			return false
+		}
+		if f.eitherPort != 0 && local.Port() != f.eitherPort && endpoint.Port() != f.eitherPort {
+			return false
+		}
 	}
 	return (!f.remote.IsValid() || endpoint.Addr().Unmap() == f.remote) && (f.port == 0 || endpoint.Port() == f.port)
 }

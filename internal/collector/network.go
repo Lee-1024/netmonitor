@@ -64,7 +64,7 @@ func WatchNetwork(ctx context.Context, logger *slog.Logger, filter TCPFilter, em
 		},
 		func(c context.Context) error {
 			err := WatchTCPAccepts(c, logger, func(event TCPAcceptEvent) error {
-				if !filter.Match(TCPStateEvent{Remote: event.Remote}) {
+				if !filter.Match(TCPStateEvent{Local: event.Local, Remote: event.Remote}) {
 					return nil
 				}
 				return send(event)

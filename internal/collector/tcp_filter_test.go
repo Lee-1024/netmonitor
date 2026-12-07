@@ -2,6 +2,32 @@ package collector
 
 import "testing"
 
+func TestLocalAndEitherPort(t *testing.T) {
+	client := TCPStateEvent{Local: "127.0.0.1:40000", Remote: "127.0.0.1:8089"}
+	server := TCPStateEvent{Local: client.Remote, Remote: client.Local}
+	f, err := NewTCPFilterWithPorts("", 0, 0, 8089, "")
+	if err != nil || !f.Match(client) || !f.Match(server) {
+		t.Fatalf("任一端口应匹配两端: %v", err)
+	}
+	f, err = NewTCPFilterWithPorts("", 0, 8089, 0, "")
+	if err != nil || f.Match(client) || !f.Match(server) {
+		t.Fatalf("本地端口只应匹配服务端: %v", err)
+	}
+	f, err = NewTCPFilterWithPorts("", 40000, 8089, 8089, "")
+	if err != nil || !f.Match(server) || f.Match(client) {
+		t.Fatal("多个条件必须同时满足")
+	}
+	for _, ports := range [][2]int{{-1, 0}, {0, 65536}} {
+		if _, err := NewTCPFilterWithPorts("", 0, ports[0], ports[1], ""); err == nil {
+			t.Fatal("非法端口应拒绝")
+		}
+	}
+	f, _ = NewTCPFilterWithPorts("", 0, 0, 8089, "")
+	if !f.Match(TCPStateEvent{Local: "[::1]:8089", Remote: "[::1]:40000"}) {
+		t.Fatal("IPv6 本地端口匹配失败")
+	}
+}
+
 func TestTCPFilter(t *testing.T) {
 	f, err := NewTCPFilter("1.2.3.4", 443, "established,close")
 	if err != nil {
