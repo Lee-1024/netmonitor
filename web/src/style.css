@@ -90,3 +90,13 @@ textarea{font:13px/1.6 Consolas,monospace;padding:12px;border:1px solid #ccd8e1;
 @media (max-width: 600px) {
   .account-menu { inset-inline: 0 auto; }
 }
+
+.console-content { flex: 1; min-width: 0; }
+.console-topbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px clamp(16px, 4vw, 44px);
+  border-bottom: 1px solid #e0e6ec;
+  background: #fff;
+}
+.console-topbar .account-menu { inset-inline: auto 0; }
