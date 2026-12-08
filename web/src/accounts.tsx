@@ -39,7 +39,7 @@ function AccountForm({label, submit, login = false}: {label: string; submit: (da
   </form>;
 }
 
-export function AccountGate({children}: {children: (username?: string) => ReactNode}) {
+export function AccountGate({children}: {children: (username?: string, accountControls?: ReactNode) => ReactNode}) {
   const [session, setSession] = useState<{accounts: boolean; username: string}>();
   const [error, setError] = useState('');
   useEffect(() => {
@@ -55,8 +55,7 @@ export function AccountGate({children}: {children: (username?: string) => ReactN
       setSession({...session, username: user.username});
     }}/>
   </section></main>;
-  return <>
-    <div className="filters">
+  return children(session.username, <div className="account-controls">
       <span>当前用户 {session.username}</span>
       <button onClick={async () => {
         try {
@@ -66,9 +65,7 @@ export function AccountGate({children}: {children: (username?: string) => ReactN
         } catch (error) { setError((error as Error).message); }
       }}>退出登录</button>
       {error && <span role="alert">{error}</span>}
-    </div>
-    {children(session.username)}
-  </>;
+    </div>);
 }
 
 export function UsersPage() {

@@ -29,3 +29,17 @@ textarea{font:13px/1.6 Consolas,monospace;padding:12px;border:1px solid #ccd8e1;
 .login-form button { background: #156b5e; color: #fff; border-color: #156b5e; font-weight: 600; }
 .login-form button:hover:not(:disabled) { background: #10594e; }
 .account-error { margin: 0; color: #933333; overflow-wrap: anywhere; }
+
+.header-actions, .account-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.account-controls span { overflow-wrap: anywhere; }
+.account-controls [role="alert"] { color: #933333; }
+@media (max-width: 600px) {
+  .app main > header { flex-wrap: wrap; }
+  .header-actions { justify-content: flex-start; }
+}
