@@ -13,7 +13,7 @@ async function accountRequest(path: string, body?: object) {
   return response.status === 204 ? null : response.json();
 }
 
-function AccountForm({label, submit}: {label: string; submit: (data: object) => Promise<void>}) {
+function AccountForm({label, submit, login = false}: {label: string; submit: (data: object) => Promise<void>; login?: boolean}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function handle(event: FormEvent<HTMLFormElement>) {
@@ -31,11 +31,11 @@ function AccountForm({label, submit}: {label: string; submit: (data: object) => 
       setBusy(false);
     }
   }
-  return <form className="filters" onSubmit={handle}>
+  return <form className={login ? 'login-form' : 'filters'} onSubmit={handle} aria-busy={busy}>
     <label>用户名<input name="username" autoComplete="username" required maxLength={64}/></label>
-    <label>密码<input name="password" type="password" autoComplete={label === '登录' ? 'current-password' : 'new-password'} required maxLength={256}/></label>
-    <button disabled={busy}>{label}</button>
-    {error && <p role="alert">{error}</p>}
+    <label>密码<input name="password" type="password" autoComplete={login ? 'current-password' : 'new-password'} required maxLength={256}/></label>
+    {error && <p className="account-error" role="alert">{error}</p>}
+    <button disabled={busy}>{busy ? (login ? '登录中…' : '保存中…') : label}</button>
   </form>;
 }
 
@@ -45,11 +45,12 @@ export function AccountGate({children}: {children: (username?: string) => ReactN
   useEffect(() => {
     accountRequest('session').then(setSession).catch(error => setError(error.message));
   }, []);
-  if (!session) return <main>{error || '正在检查登录状态…'}</main>;
+  if (!session) return <main className="login-page"><p role={error ? 'alert' : 'status'}>{error || '正在检查登录状态…'}</p></main>;
   if (!session.accounts) return children();
-  if (!session.username) return <main><section className="panel">
-    <h1>登录 Netmonitor</h1>
-    <AccountForm label="登录" submit={async data => {
+  if (!session.username) return <main className="login-page"><section className="login-card" aria-labelledby="login-title">
+    <div className="brand"><span className="logo" aria-hidden="true">N</span> Netmonitor</div>
+    <h1 id="login-title">登录管理平台</h1>
+    <AccountForm login label="登录" submit={async data => {
       const user = await accountRequest('login', data);
       setSession({...session, username: user.username});
     }}/>
