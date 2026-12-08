@@ -51,7 +51,7 @@ func (p *Platform) storeEvents(ctx context.Context, host string, events []eventI
 	return nil
 }
 
-func (p *Platform) queryEvents(ctx context.Context, bounds [2]time.Time, filters map[string]string, before int64, q string, limit int) ([]map[string]any, string, error) {
+func (p *Platform) queryEvents(ctx context.Context, bounds [2]time.Time, filters, ports map[string]string, before int64, q string, limit int) ([]map[string]any, string, error) {
 	query := `SELECT seq,id,host_id,kind,received_at,payload FROM events WHERE 1=1`
 	args := []any{}
 	// 历史时间戳的小数秒位数不固定，转成固定宽度 UTC 后再比较。
@@ -77,6 +77,18 @@ func (p *Platform) queryEvents(ctx context.Context, bounds [2]time.Time, filters
 		if value := filters[field]; value != "" {
 			query += " AND " + field + "=?"
 			args = append(args, value)
+		}
+	}
+	// 端点以冒号和完整端口结尾，IPv4 和带方括号的 IPv6 使用同一规则。
+	for _, side := range []string{"local", "remote"} {
+		if suffix := ports[side]; suffix != "" {
+			if p.analytics != nil {
+				query += " AND endsWith(JSONExtractString(payload, '" + side + "'), ?)"
+				args = append(args, suffix)
+			} else {
+				query += " AND substr(json_extract(payload, '$." + side + "'), ?) = ?"
+				args = append(args, -len(suffix), suffix)
+			}
 		}
 	}
 	if before > 0 {

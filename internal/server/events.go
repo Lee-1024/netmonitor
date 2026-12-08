@@ -80,7 +80,18 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "搜索条件过长"})
 		return
 	}
-	items, next, err := p.queryEvents(r.Context(), bounds, map[string]string{"host_id": r.URL.Query().Get("host_id"), "kind": r.URL.Query().Get("kind")}, before, q, limit)
+	ports := map[string]string{}
+	for _, side := range []string{"local", "remote"} {
+		if raw := r.URL.Query().Get(side + "_port"); raw != "" {
+			port, err := strconv.Atoi(raw)
+			if err != nil || port < 1 || port > 65535 {
+				writeJSON(w, 400, map[string]string{"error": "端口须为 1–65535 的整数"})
+				return
+			}
+			ports[side] = ":" + strconv.Itoa(port)
+		}
+	}
+	items, next, err := p.queryEvents(r.Context(), bounds, map[string]string{"host_id": r.URL.Query().Get("host_id"), "kind": r.URL.Query().Get("kind")}, ports, before, q, limit)
 	if err != nil {
 		p.failure(w, err)
 		return
