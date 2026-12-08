@@ -176,6 +176,7 @@ func (p *Platform) Handler() http.Handler {
 	api.HandleFunc("POST /api/v1/agent/events", p.ingest)
 	api.HandleFunc("POST /api/v1/agent/heartbeat", p.heartbeat)
 	api.HandleFunc("GET /api/v1/events", p.events)
+	api.HandleFunc("GET /api/v1/connection-trends", p.connectionTrends)
 	api.HandleFunc("GET /api/v1/hosts", p.hosts)
 	api.HandleFunc("GET /api/v1/stats", p.stats)
 	api.HandleFunc("GET /api/v1/releases", p.releases)
