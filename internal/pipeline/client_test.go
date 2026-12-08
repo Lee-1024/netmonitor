@@ -2,6 +2,8 @@ package pipeline
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -41,8 +43,7 @@ func TestDurableRetry(t *testing.T) {
 	ack := `{"accepted":0}`
 	var bodies []string
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b := make([]byte, r.ContentLength)
-		r.Body.Read(b)
+		b, _ := io.ReadAll(r.Body)
 		bodies = append(bodies, string(b))
 		w.Write([]byte(ack))
 	}))
@@ -52,20 +53,30 @@ func TestDurableRetry(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer c.Close()
-	if e = c.Emit(map[string]string{"kind": "test"}); e != nil {
-		t.Fatal(e)
+	for _, kind := range []string{"tcp_state", "udp_snapshot"} {
+		if e = c.Emit(map[string]string{"kind": kind}); e != nil {
+			t.Fatal(e)
+		}
 	}
 	if e = c.send(context.Background()); e == nil {
 		t.Fatal("bad acknowledgement accepted")
 	}
-	ack = `{"accepted":1}`
+	files, _ := filepath.Glob(filepath.Join(c.opts.SpoolDir, "*.json"))
+	if len(files) != 2 {
+		t.Fatal("未确认的批次必须保留")
+	}
+	ack = `{"accepted":2}`
 	if e = c.send(context.Background()); e != nil {
 		t.Fatal(e)
 	}
 	if bodies[0] != bodies[1] {
 		t.Fatal("retry changed ID or payload")
 	}
-	files, _ := filepath.Glob(filepath.Join(c.opts.SpoolDir, "*.json"))
+	var batch struct{ Events []struct{ Kind string } }
+	if err := json.Unmarshal([]byte(bodies[0]), &batch); err != nil || len(batch.Events) != 2 || batch.Events[1].Kind != "udp_snapshot" {
+		t.Fatalf("TCP 和 UDP 未一起上报: %+v, %v", batch, err)
+	}
+	files, _ = filepath.Glob(filepath.Join(c.opts.SpoolDir, "*.json"))
 	if len(files) != 0 {
 		t.Fatal("acked files retained")
 	}

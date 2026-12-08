@@ -203,7 +203,7 @@ func writeIdentity(path string, data []byte) error {
 	defer dir.Close()
 	return dir.Sync()
 }
-func (c *Client) post(ctx context.Context, path string, b []byte, ack bool) error {
+func (c *Client) post(ctx context.Context, path string, b []byte, expected int) error {
 	req, e := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(c.opts.ServerURL, "/")+path, bytes.NewReader(b))
 	if e != nil {
 		return e
@@ -228,11 +228,11 @@ func (c *Client) post(ctx context.Context, path string, b []byte, ack bool) erro
 	if r.StatusCode < 200 || r.StatusCode >= 300 {
 		return fmt.Errorf("server HTTP %d", r.StatusCode)
 	}
-	if ack {
+	if expected > 0 {
 		var a struct {
 			Accepted int `json:"accepted"`
 		}
-		if json.Unmarshal(data, &a) != nil || a.Accepted != 1 {
+		if json.Unmarshal(data, &a) != nil || a.Accepted != expected {
 			return errors.New("invalid acknowledgement")
 		}
 	}
@@ -261,27 +261,53 @@ func (c *Client) send(ctx context.Context) error {
 		return e
 	}
 	sort.Strings(es)
-	for _, p := range es {
-		b, e := os.ReadFile(p)
-		if e != nil {
-			return e
+	for len(es) > 0 {
+		// 保留磁盘文件和事件 ID，直到服务端确认整个批次。
+		var batch struct {
+			Events []json.RawMessage `json:"events"`
 		}
-		if e = c.post(ctx, "/api/v1/agent/events", b, true); e != nil {
-			return e
+		size := 32
+		for _, path := range es[:min(len(es), 100)] {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			var queued struct {
+				Events []json.RawMessage `json:"events"`
+			}
+			if err := json.Unmarshal(data, &queued); err != nil || len(queued.Events) != 1 {
+				return fmt.Errorf("无法解析持久队列文件 %s", filepath.Base(path))
+			}
+			if size+len(queued.Events[0])+1 > 1<<20 && len(batch.Events) > 0 {
+				break
+			}
+			size += len(queued.Events[0]) + 1
+			batch.Events = append(batch.Events, queued.Events[0])
+		}
+		body, err := json.Marshal(batch)
+		if err != nil {
+			return err
+		}
+		count := len(batch.Events)
+		if err := c.post(ctx, "/api/v1/agent/events", body, count); err != nil {
+			return fmt.Errorf("上传 %d 条排队事件: %w", count, err)
 		}
 		c.mu.Lock()
 		if c.closed {
 			c.mu.Unlock()
 			return errors.New("client closed")
 		}
-		e = os.Remove(p)
-		if e == nil {
-			e = c.syncDir()
+		for _, path := range es[:count] {
+			if err = os.Remove(path); err != nil {
+				break
+			}
 		}
+		syncErr := c.syncDir()
 		c.mu.Unlock()
-		if e != nil {
-			return e
+		if err := errors.Join(err, syncErr); err != nil {
+			return err
 		}
+		es = es[count:]
 	}
 	return nil
 }
@@ -316,5 +342,5 @@ func (c *Client) Heartbeat(ctx context.Context, metadata any) error {
 	if e != nil {
 		return e
 	}
-	return c.post(ctx, "/api/v1/agent/heartbeat", b, false)
+	return c.post(ctx, "/api/v1/agent/heartbeat", b, 0)
 }
