@@ -103,6 +103,9 @@ func WatchTCPStates(ctx context.Context, logger *slog.Logger, emit func(TCPState
 			return err
 		}
 		if record.LostSamples > 0 {
+			if counters, ok := ctx.Value(lossCountersKey{}).(*LossCounters); ok {
+				counters.TCPState.Add(record.LostSamples)
+			}
 			session.reset()
 			owners.Reset()
 			lost += record.LostSamples

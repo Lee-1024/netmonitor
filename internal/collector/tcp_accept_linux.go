@@ -78,6 +78,9 @@ func WatchTCPAccepts(ctx context.Context, logger *slog.Logger, emit func(TCPAcce
 			return err
 		}
 		if record.LostSamples > 0 {
+			if counters, ok := ctx.Value(lossCountersKey{}).(*LossCounters); ok {
+				counters.TCPAccept.Add(record.LostSamples)
+			}
 			session.reset()
 			lost += record.LostSamples
 			logger.Warn("TCP 接收事件丢失", "lost_samples", record.LostSamples, "total_lost", lost)

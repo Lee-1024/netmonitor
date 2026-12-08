@@ -48,6 +48,8 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 	}
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
+	loss := &collector.LossCounters{}
+	ctx = collector.WithLossCounters(ctx, loss)
 	results := make(chan error, 3)
 	go func() { results <- client.Run(ctx) }()
 	go func() {
@@ -55,6 +57,8 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 		defer ticker.Stop()
 		for {
 			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "limitations": []string{"TCP 采集试用；UDP/DNS/HTTP/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
+			meta["tcp_state_lost_samples"] = loss.TCPState.Load()
+			meta["tcp_accept_lost_samples"] = loss.TCPAccept.Load()
 			if err := client.Heartbeat(ctx, meta); err != nil && ctx.Err() == nil {
 				logger.Warn("心跳上报失败", "error", err)
 			}
