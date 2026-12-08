@@ -55,8 +55,11 @@ export function AccountGate({children}: {children: (username?: string, accountCo
       setSession({...session, username: user.username});
     }}/>
   </section></main>;
-  return children(session.username, <div className="account-controls">
-      <span>当前用户 {session.username}</span>
+  return children(session.username, <details className="account-controls">
+    <summary aria-label={`账号设置，当前用户 ${session.username}`}>
+      <span>{session.username}</span>
+    </summary>
+    <div className="account-menu">
       <button onClick={async () => {
         try {
           await accountRequest('logout', {});
@@ -65,7 +68,8 @@ export function AccountGate({children}: {children: (username?: string, accountCo
         } catch (error) { setError((error as Error).message); }
       }}>退出登录</button>
       {error && <span role="alert">{error}</span>}
-    </div>);
+    </div>
+  </details>);
 }
 
 export function UsersPage() {

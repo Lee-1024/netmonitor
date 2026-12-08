@@ -43,3 +43,50 @@ textarea{font:13px/1.6 Consolas,monospace;padding:12px;border:1px solid #ccd8e1;
   .app main > header { flex-wrap: wrap; }
   .header-actions { justify-content: flex-start; }
 }
+
+.account-controls { position: relative; display: block; min-width: 0; }
+.account-controls summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 1px solid #d8e1e8;
+  border-radius: 7px;
+  background: #fff;
+  cursor: pointer;
+  list-style: none;
+}
+.account-controls summary::-webkit-details-marker { display: none; }
+.account-controls summary span {
+  max-width: min(160px, 40vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-controls summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+  margin-bottom: 3px;
+}
+.account-controls[open] summary::after { transform: rotate(225deg); }
+.account-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  inset-inline-end: 0;
+  z-index: 2;
+  width: 160px;
+  padding: 6px;
+  border: 1px solid #d8e1e8;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px #1023331a;
+}
+.account-menu button { width: 100%; border: 0; text-align: start; }
+@media (max-width: 600px) {
+  .account-menu { inset-inline: 0 auto; }
+}
