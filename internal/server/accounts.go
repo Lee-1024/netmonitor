@@ -53,7 +53,7 @@ func (p *Platform) initAccounts(password string) error {
 		return nil
 	}
 	if len(password) < 12 || len(password) > 256 {
-		return fmt.Errorf("首次启动需提供 12 至 256 字节的管理员密码")
+		return fmt.Errorf("首次启动请在服务端 YAML 的 auth.bootstrap_password 中设置 12 至 256 字节的管理员密码")
 	}
 	return p.createUser(context.Background(), "admin", password)
 }

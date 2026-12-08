@@ -32,7 +32,8 @@ clickhouse:
 
 auth:
   enabled: true
-  # 首次启动创建 admin，初始化后可移除此项。
+  # 首次启动创建 admin。密码须为 12 至 256 字节，12 个英文字母或数字即达长度下限。
+  # 初始化后可移除此项。
   bootstrap_password: 'CHANGE_ME_BEFORE_START'
   secure_cookie: true
 

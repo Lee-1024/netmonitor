@@ -2,7 +2,7 @@
 
 ## 独立部署
 
-**管理端**。将 [YAML 示例](server.example.yaml) 复制为 `secrets/server.yaml`，设置权限 0600，填写两个数据库 DSN、初始密码和每台主机的令牌。首次启动后使用 `admin` 登录，初始化成功后可移除 `bootstrap_password`。
+**管理端**。将 [YAML 示例](server.example.yaml) 复制为 `secrets/server.yaml`，设置权限 0600，填写数据库连接和每台主机的令牌。首次启动时，`auth.bootstrap_password` 须为 12 至 256 字节。使用 `admin` 和该密码登录，初始化成功后可移除此项。
 
 ```bash
 go build -o bin/server ./cmd/server
