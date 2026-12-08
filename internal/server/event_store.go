@@ -91,6 +91,33 @@ func (p *Platform) queryEvents(ctx context.Context, bounds [2]time.Time, filters
 			}
 		}
 	}
+	if state := filters["state"]; state != "" {
+		if p.analytics != nil {
+			query += " AND JSONExtractString(payload, 'state') = ?"
+		} else {
+			query += " AND json_extract(payload, '$.state') = ?"
+		}
+		args = append(args, state)
+	}
+	initiator := "COALESCE(json_type(payload, '$.initiator'), '') = 'object'"
+	receiver := "COALESCE(json_type(payload, '$.receiver'), '') = 'object'"
+	if p.analytics != nil {
+		initiator = "startsWith(JSONExtractRaw(payload, 'initiator'), '{')"
+		receiver = "startsWith(JSONExtractRaw(payload, 'receiver'), '{')"
+	}
+	query += map[string]string{
+		"out":     " AND (" + initiator + ")",
+		"in":      " AND NOT (" + initiator + ") AND (" + receiver + ")",
+		"unknown": " AND NOT (" + initiator + ") AND NOT (" + receiver + ")",
+	}[filters["direction"]]
+	if process := filters["process"]; process != "" {
+		if p.analytics != nil {
+			query += " AND (JSONExtractString(payload,'initiator','comm') = ? OR JSONExtractString(payload,'receiver','comm') = ? OR JSONExtractRaw(payload,'initiator','pid') = ? OR JSONExtractRaw(payload,'receiver','pid') = ?)"
+		} else {
+			query += " AND (json_extract(payload,'$.initiator.comm') = ? OR json_extract(payload,'$.receiver.comm') = ? OR CAST(json_extract(payload,'$.initiator.pid') AS TEXT) = ? OR CAST(json_extract(payload,'$.receiver.pid') AS TEXT) = ?)"
+		}
+		args = append(args, process, process, process, process)
+	}
 	if before > 0 {
 		query += " AND seq<?"
 		args = append(args, before)

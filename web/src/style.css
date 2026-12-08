@@ -100,3 +100,9 @@ textarea{font:13px/1.6 Consolas,monospace;padding:12px;border:1px solid #ccd8e1;
   background: #fff;
 }
 .console-topbar .account-menu { inset-inline: auto 0; }
+
+.network-note { padding: 0 24px 18px; }
+.network-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 24px; }
+.trend-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: 10px; margin: 10px 0; }
+.trend-row meter { width: 100%; }
+nav { flex-wrap: wrap; }

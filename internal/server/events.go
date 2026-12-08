@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -91,7 +92,16 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 			ports[side] = ":" + strconv.Itoa(port)
 		}
 	}
-	items, next, err := p.queryEvents(r.Context(), bounds, map[string]string{"host_id": r.URL.Query().Get("host_id"), "kind": r.URL.Query().Get("kind")}, ports, before, q, limit)
+	params := r.URL.Query()
+	direction, process := params.Get("direction"), strings.TrimSpace(params.Get("process"))
+	if len(process) > 64 || (direction != "" && direction != "in" && direction != "out" && direction != "unknown") {
+		writeJSON(w, 400, map[string]string{"error": "进程或方向筛选无效"})
+		return
+	}
+	items, next, err := p.queryEvents(r.Context(), bounds, map[string]string{
+		"host_id": params.Get("host_id"), "kind": params.Get("kind"), "state": params.Get("state"),
+		"direction": direction, "process": process,
+	}, ports, before, q, limit)
 	if err != nil {
 		p.failure(w, err)
 		return
