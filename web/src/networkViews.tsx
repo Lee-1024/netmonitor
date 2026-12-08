@@ -71,7 +71,15 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
       !data ? <p className="network-note" role="status">正在读取…</p> :
       mode === 'trends' ? <Trends items={items} truncated={Boolean(data.next_cursor)}/> :
       <>
-        {mode === 'udp' && <p className="network-note">UDP 套接字快照，每五分钟上报一次。</p>}{mode === 'services' && <p className="network-note">按 Agent 上报的 TCP 监听快照展示，时间为服务端接收时间。</p>}
+        {mode === 'udp' && <>
+          <p className="network-note">每五分钟采样存活的 UDP 套接字。两次采样之间开关的套接字可能只反映在收发计数中。</p>
+          <ul className="network-note">{hosts.filter(item => !host || show(item.host_id) === host).map(item => {
+            const status = (item.capabilities as {udp_snapshot?: Row} | undefined)?.udp_snapshot;
+            return <li key={show(item.host_id)}>{show(item.host_id)} · {status
+              ? `${time(show(status.sampled_at))} · ${status.read_failed ? '读取失败' : `发现 ${show(status.found)}，入队 ${show(status.queued)}`}`
+              : '尚未收到快照状态'}</li>;
+          })}</ul>
+        </>}{mode === 'services' && <p className="network-note">按 Agent 上报的 TCP 监听快照展示，时间为服务端接收时间。</p>}
         {!items.length ? <p className="network-note">暂无匹配记录。</p> :
           <div className="table-wrap"><table>
             <thead><tr><th>主机</th><th>本地端点</th>

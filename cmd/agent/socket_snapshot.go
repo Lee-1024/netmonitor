@@ -5,13 +5,21 @@ import (
 	"log/slog"
 	"os"
 	"sync/atomic"
+	"time"
 
 	"netmonitor/internal/collector"
 	"netmonitor/internal/pipeline"
 )
 
+type udpSnapshotStatus struct {
+	SampledAt  time.Time `json:"sampled_at"`
+	Found      int       `json:"found"`
+	Queued     int       `json:"queued"`
+	ReadFailed bool      `json:"read_failed"`
+}
+
 // 启动时补齐 TCP 存量，后续只刷新监听端点和 UDP 套接字。
-func uploadSocketSnapshots(ctx context.Context, logger *slog.Logger, client *pipeline.Client, dropped *atomic.Uint64, initial bool) {
+func uploadSocketSnapshots(ctx context.Context, logger *slog.Logger, client *pipeline.Client, dropped *atomic.Uint64, initial bool) udpSnapshotStatus {
 	root := os.DirFS("/proc")
 	tcp, err := collector.ReadTCPSnapshot(root)
 	if err != nil {
@@ -24,24 +32,29 @@ func uploadSocketSnapshots(ctx context.Context, logger *slog.Logger, client *pip
 		}
 	}
 	udp, err := collector.ReadUDPSnapshot(root)
+	status := udpSnapshotStatus{SampledAt: time.Now().UTC(), Found: len(udp), ReadFailed: err != nil}
 	if err != nil {
 		logger.Warn("读取 UDP 快照失败", "error", err)
 	}
-	rows = append(rows, udp...)
+	rows = append(udp, rows...)
 	if len(rows) == 0 || ctx.Err() != nil {
-		return
+		return status
 	}
 	if _, err := collector.AttachTCPOwners("/proc", rows); err != nil {
 		logger.Debug("快照进程归属不完整", "error", err)
 	}
 	for index, row := range rows {
 		if ctx.Err() != nil {
-			return
+			return status
 		}
 		if err := client.Emit(row); err != nil {
 			dropped.Add(uint64(len(rows) - index))
 			logger.Warn("快照写入队列失败", "error", err, "remaining", len(rows)-index)
-			return
+			return status
+		}
+		if row.Kind == "udp_snapshot" {
+			status.Queued++
 		}
 	}
+	return status
 }

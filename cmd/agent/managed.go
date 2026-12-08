@@ -25,6 +25,7 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 	}
 	defer client.Close()
 	var dropped atomic.Uint64
+	var udpSnapshot atomic.Pointer[udpSnapshotStatus]
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	loss := &collector.LossCounters{}
@@ -38,13 +39,15 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 		}
 		ticker := time.NewTicker(5 * time.Minute)
 		defer ticker.Stop()
-		uploadSocketSnapshots(ctx, logger, client, &dropped, true)
+		status := uploadSocketSnapshots(ctx, logger, client, &dropped, true)
+		udpSnapshot.Store(&status)
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				uploadSocketSnapshots(ctx, logger, client, &dropped, false)
+				status := uploadSocketSnapshots(ctx, logger, client, &dropped, false)
+				udpSnapshot.Store(&status)
 			}
 		}
 	}()
@@ -57,6 +60,9 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "limitations": []string{"TCP 采集试用；UDP 为定期快照；DNS/HTTP/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
 			meta["tcp_state_lost_samples"] = loss.TCPState.Load()
 			meta["tcp_accept_lost_samples"] = loss.TCPAccept.Load()
+			if status := udpSnapshot.Load(); status != nil {
+				meta["udp_snapshot"] = status
+			}
 			if runtime.GOOS == "linux" {
 				if metrics, err := udp.sample("Udp", udpRateFields, "", ""); err != nil {
 					logger.Debug("读取 UDP 计数失败", "error", err)
