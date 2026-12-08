@@ -2,7 +2,7 @@ import {useEffect, useState} from 'react';
 
 type Row = Record<string, unknown>;
 type Event = {id: string; host_id: string; received_at: string; payload: Row};
-type Mode = 'connections' | 'services' | 'trends';
+type Mode = 'connections' | 'services' | 'trends' | 'udp';
 type Props = {
   mode: Mode;
   hosts: Row[];
@@ -33,7 +33,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
     setData(undefined);
     setError('');
     const params = new URLSearchParams({
-      kind: mode === 'services' ? 'tcp_snapshot' : 'connection_summary',
+      kind: mode === 'udp' ? 'udp_snapshot' : mode === 'services' ? 'tcp_snapshot' : 'connection_summary',
       host_id: host, limit: mode === 'connections' ? '100' : '500', before: cursor,
       process, direction,
     });
@@ -71,15 +71,15 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
       !data ? <p className="network-note" role="status">正在读取…</p> :
       mode === 'trends' ? <Trends items={items} truncated={Boolean(data.next_cursor)}/> :
       <>
-        {mode === 'services' && <p className="network-note">按 Agent 上报的 TCP 监听快照展示，时间为服务端接收时间。</p>}
+        {mode === 'udp' && <p className="network-note">UDP 套接字快照，每五分钟上报一次。</p>}{mode === 'services' && <p className="network-note">按 Agent 上报的 TCP 监听快照展示，时间为服务端接收时间。</p>}
         {!items.length ? <p className="network-note">暂无匹配记录。</p> :
           <div className="table-wrap"><table>
             <thead><tr><th>主机</th><th>本地端点</th>
-              {mode === 'connections' && <><th>对端</th><th>方向</th></>}
+              {mode === 'udp' && <th>已关联对端</th>}{mode === 'connections' && <><th>对端</th><th>方向</th></>}
               <th>进程</th><th>接收时间</th></tr></thead>
             <tbody>{items.map(({id, host_id, payload, received_at}) => <tr key={host_id + ':' + id}>
               <td>{host_id}</td><td>{show(payload.local)}</td>
-              {mode === 'connections' && <><td>{show(payload.remote)}</td>
+              {mode === 'udp' && <td>{payload.state === 'connected' ? show(payload.remote) : '—'}</td>}{mode === 'connections' && <><td>{show(payload.remote)}</td>
                 <td>{payload.initiator ? '出站' : payload.receiver ? '入站' : '未识别'}</td></>}
               <td>{[actor(payload.initiator), actor(payload.receiver),
                 ...(Array.isArray(payload.owners) ? payload.owners.map(actor) : [])].filter(Boolean).join(' / ') || '—'}</td>

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net"
@@ -30,10 +31,22 @@ type TCPOwner struct {
 
 // ReadTCPSnapshot 解析 proc 网络表；任何畸形行显式报错，避免静默丢弃记录。
 func ReadTCPSnapshot(root fs.FS) ([]TCPConnection, error) {
+	return readSocketSnapshot(root, "tcp")
+}
+
+// ReadUDPSnapshot 返回当前命名空间的 UDP 套接字。
+func ReadUDPSnapshot(root fs.FS) ([]TCPConnection, error) {
+	return readSocketSnapshot(root, "udp")
+}
+
+func readSocketSnapshot(root fs.FS, protocol string) ([]TCPConnection, error) {
 	rows := []TCPConnection{}
-	for _, name := range []string{"net/tcp", "net/tcp6"} {
+	for _, name := range []string{"net/" + protocol, "net/" + protocol + "6"} {
 		f, err := root.Open(name)
 		if err != nil {
+			if name == "net/udp6" && errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
 			return nil, fmt.Errorf("打开 %s: %w", name, err)
 		}
 		scanner := bufio.NewScanner(f)
@@ -62,7 +75,13 @@ func ReadTCPSnapshot(root fs.FS) ([]TCPConnection, error) {
 			if !ok {
 				state = "unknown_" + fields[3]
 			}
-			rows = append(rows, TCPConnection{Kind: "tcp_snapshot", Source: "proc_snapshot", Local: local, Remote: remote, State: state, Inode: fields[9], Owners: []TCPOwner{}})
+			if protocol == "udp" {
+				state = "bound"
+				if _, port, _ := net.SplitHostPort(remote); port != "0" {
+					state = "connected"
+				}
+			}
+			rows = append(rows, TCPConnection{Kind: protocol + "_snapshot", Source: "proc_snapshot", Local: local, Remote: remote, State: state, Inode: fields[9], Owners: []TCPOwner{}})
 		}
 		err = scanner.Err()
 		f.Close()

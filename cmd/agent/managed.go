@@ -25,38 +25,34 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 	}
 	defer client.Close()
 	var dropped atomic.Uint64
-	// 补充启动前已有连接；来源标记为快照，绝不伪造建立时间或方向。
-	if runtime.GOOS == "linux" {
-		rows, err := collector.ReadTCPSnapshot(os.DirFS("/proc"))
-		if err != nil {
-			logger.Warn("启动 TCP 存量读取失败", "error", err)
-		} else {
-			if _, err = collector.AttachTCPOwners("/proc", rows); err != nil {
-				logger.Warn("启动存量归属不完整", "error", err)
-			}
-			processed := 0
-			for i, row := range rows {
-				if err = client.Emit(row); err != nil {
-					dropped.Add(uint64(len(rows) - i))
-					logger.Warn("启动存量上报队列写入失败", "error", err)
-					break
-				}
-				processed++
-			}
-			logger.Info("启动存量快照已处理", "connections", len(rows), "queued", processed, "dropped", len(rows)-processed, "scope", "当前网络命名空间")
-		}
-	}
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	loss := &collector.LossCounters{}
 	ctx = collector.WithLossCounters(ctx, loss)
-	results := make(chan error, 3)
+	results := make(chan error, 4)
 	go func() { results <- client.Run(ctx) }()
+	go func() {
+		defer func() { results <- nil }()
+		if runtime.GOOS != "linux" {
+			return
+		}
+		ticker := time.NewTicker(5 * time.Minute)
+		defer ticker.Stop()
+		uploadSocketSnapshots(ctx, logger, client, &dropped, true)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				uploadSocketSnapshots(ctx, logger, client, &dropped, false)
+			}
+		}
+	}()
 	go func() {
 		ticker := time.NewTicker(30 * time.Second)
 		defer ticker.Stop()
 		for {
-			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "limitations": []string{"TCP 采集试用；UDP/DNS/HTTP/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
+			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "limitations": []string{"TCP 采集试用；UDP 为定期快照；DNS/HTTP/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
 			meta["tcp_state_lost_samples"] = loss.TCPState.Load()
 			meta["tcp_accept_lost_samples"] = loss.TCPAccept.Load()
 			if err := client.Heartbeat(ctx, meta); err != nil && ctx.Err() == nil {
@@ -88,7 +84,7 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 	}()
 	first := <-results
 	cancel()
-	for i := 0; i < 2; i++ {
+	for i := 0; i < 3; i++ {
 		err := <-results
 		if first == nil && !errors.Is(err, context.Canceled) {
 			first = err
