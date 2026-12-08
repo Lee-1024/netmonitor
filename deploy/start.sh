@@ -5,18 +5,10 @@ umask 077
 cd -- "$(dirname -- "$0")/.."
 # 指定服务器地址时允许直接通过 HTTP 访问。本机 Nginx 代理时可省略地址。
 host=${1:-}
-port=${PORT:-8080}
 if [[ $EUID -ne 0 ]]; then
   echo '请以 root 运行此脚本，Agent 需要加载 eBPF 探针。' >&2
   exit 1
 fi
-listen="127.0.0.1:$port"
-url="http://127.0.0.1:$port"
-if [[ -n "$host" ]]; then
-  listen="0.0.0.0:$port"
-  url="http://$host:$port"
-fi
-
 config_args=()
 login_hint='请使用管理端配置中的账号登录'
 if [[ -f secrets/server.yaml ]]; then
@@ -31,6 +23,11 @@ else
   fi
   config_args=(--credentials-file secrets/credentials.json)
   login_hint="管理员令牌文件 $PWD/secrets/admin.token"
+  if [[ -n "$host" ]]; then
+    config_args+=(--listen "0.0.0.0:${PORT:-8080}")
+  elif [[ -n "${PORT:-}" ]]; then
+    config_args+=(--listen "127.0.0.1:$PORT")
+  fi
 fi
 
 (cd web && npm ci && npm run build)
@@ -54,12 +51,37 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-agent_host=$(./bin/server "${config_args[@]}" --listen "$listen" --local-agent-token-output "$work/agent.token")
-./bin/server "${config_args[@]}" --listen "$listen" --web-dir web/dist --tls-cert= --tls-key= --secure-cookie=false &
+startup_config=$(./bin/server "${config_args[@]}" --local-agent-token-output "$work/agent.token")
+mapfile -t startup_fields <<< "$startup_config"
+agent_host=${startup_fields[0]}
+listen=${startup_fields[1]}
+port=${listen##*:}
+if [[ "$port" == 0 ]]; then
+  echo '一键启动需要在 server.listen 中指定固定端口。' >&2
+  exit 1
+fi
+connect_host=${listen%:*}
+case "$connect_host" in
+  ''|0.0.0.0) connect_host=127.0.0.1 ;;
+  '[::]') connect_host='[::1]' ;;
+esac
+agent_url="http://$connect_host:$port"
+url="http://${host:-$connect_host}:$port"
+spool_dir=${SPOOL_DIR:-}
+if [[ -z "$spool_dir" ]]; then
+  # 按 Agent 使用的身份匹配旧队列，可继续上传尚未确认的事件。
+  identity=$(printf '%s\n%s' "$agent_url" "$agent_host")
+  if [[ -f data/spool/.identity && $(<data/spool/.identity) == "$identity" ]]; then
+    spool_dir=data/spool
+  else
+    spool_key=$(printf '%s' "$identity" | sha256sum)
+    spool_dir="data/spool-dev/${spool_key%% *}"
+  fi
+fi
+./bin/server "${config_args[@]}" --web-dir web/dist --tls-cert= --tls-key= --secure-cookie=false &
 server_pid=$!
-# Agent 的心跳与上传会重试，始终通过回环访问同机管理端。
-./bin/agent --run --server "http://127.0.0.1:$port" --allow-insecure-http \
-  --host-id "$agent_host" --token-file "$work/agent.token" --spool-dir "${SPOOL_DIR:-data/spool}" &
+./bin/agent --run --server "$agent_url" --allow-insecure-http \
+  --host-id "$agent_host" --token-file "$work/agent.token" --spool-dir "$spool_dir" &
 agent_pid=$!
 printf '管理页面 %s\n%s\n' "$url" "$login_hint"
 if wait -n "$server_pid" "$agent_pid"; then

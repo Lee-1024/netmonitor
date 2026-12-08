@@ -43,6 +43,7 @@ func openPlatform(cfg config.Server, logger *slog.Logger) (*server.Platform, err
 				return nil, err
 			}
 			fmt.Println(host)
+			fmt.Println(cfg.Listen)
 			return nil, nil
 		}
 		password := cfg.BootstrapPassword
