@@ -3,7 +3,7 @@ import {useEffect, useState} from 'react';
 type Row = Record<string, unknown>;
 type Event = {id: string; host_id: string; received_at: string; payload: Row};
 type TrendCount = {key: string; count: number};
-type TrendData = {hours: TrendCount[]; peers: TrendCount[]};
+type TrendData = {hours: TrendCount[]; peers: TrendCount[]; window_hours: number};
 type EventData = {items: Event[]; next_cursor: string};
 type Mode = 'connections' | 'services' | 'trends' | 'udp';
 type Props = {
@@ -49,6 +49,7 @@ function actor(value: unknown) {
 
 export function NetworkView({mode, hosts, revision, credential, request}: Props) {
   const [host, setHost] = useState('');
+  const [windowHours, setWindowHours] = useState('24');
   const [process, setProcess] = useState('');
   const [direction, setDirection] = useState('');
   const [cursor, setCursor] = useState('');
@@ -65,7 +66,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
       process, direction,
     });
     if (mode === 'services') params.set('state', 'listen');
-    const path = mode === 'trends' ? 'connection-trends?' + new URLSearchParams({host_id: host}) : 'events?' + params;
+    const path = mode === 'trends' ? 'connection-trends?' + new URLSearchParams({host_id: host, window_hours: windowHours}) : 'events?' + params;
     request(path, {signal: controller.signal}).then(result => {
       if (!controller.signal.aborted) setData(result);
     }).catch(error => {
@@ -74,7 +75,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
     return () => controller.abort();
     // credential 变化时重新加载，request 闭包随父页面渲染重建。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, host, process, direction, cursor, revision, credential]);
+  }, [mode, host, process, direction, cursor, revision, credential, windowHours]);
 
   const items = data && 'items' in data ? data.items : [];
   return <section className="panel">
@@ -83,7 +84,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
         <option value="">全部主机</option>
         {hosts.map(item => <option key={show(item.host_id)}>{show(item.host_id)}</option>)}
       </select></label>
-      {mode === 'connections' && <>
+      {mode === 'trends' && <label>时间范围<select value={windowHours} onChange={e => setWindowHours(e.target.value)}><option value="1">最近 1 小时</option><option value="6">最近 6 小时</option><option value="24">最近 24 小时</option></select></label>}{mode === 'connections' && <>
         <label>进程名或 PID<input type="search" maxLength={64} value={process} onChange={e => {
           setProcess(e.target.value); setCursor('');
         }}/></label>
@@ -123,11 +124,11 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
   </section>;
 }
 
-function Trends({hours, peers}: TrendData) {
+function Trends({hours, peers, window_hours}: TrendData) {
   const max = Math.max(1, ...hours.map(bucket => bucket.count));
   const total = hours.reduce((sum, bucket) => sum + bucket.count, 0);
   return <div className="network-note">
-    <p>近 24 小时收到的连接摘要共 {total.toLocaleString('zh-CN')} 条。</p>
+    <p>近 {window_hours} 小时收到的连接摘要共 {total.toLocaleString('zh-CN')} 条。</p>
     {total > 0 && <div className="network-charts">
       <section><h2>每小时连接摘要</h2>
         {hours.map(({key, count}) =>

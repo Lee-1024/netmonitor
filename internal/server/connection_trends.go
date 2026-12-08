@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"strconv"
 	"time"
 )
 
@@ -13,18 +14,27 @@ type trendCount struct {
 }
 
 func (p *Platform) connectionTrends(w http.ResponseWriter, r *http.Request) {
+	window := 24
+	if raw := r.URL.Query().Get("window_hours"); raw != "" {
+		hours, err := strconv.Atoi(raw)
+		if err != nil || (hours != 1 && hours != 6 && hours != 24) {
+			writeJSON(w, 400, map[string]string{"error": "时间范围仅支持 1、6 或 24 小时"})
+			return
+		}
+		window = hours
+	}
 	now := time.Now().UTC()
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	hours, peers, err := p.queryConnectionTrends(ctx, r.URL.Query().Get("host_id"), now)
+	hours, peers, err := p.queryConnectionTrends(ctx, r.URL.Query().Get("host_id"), now, time.Duration(window)*time.Hour)
 	if err != nil {
 		p.failure(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"hours": hours, "peers": peers})
+	writeJSON(w, 200, map[string]any{"hours": hours, "peers": peers, "window_hours": window})
 }
 
-func (p *Platform) queryConnectionTrends(ctx context.Context, host string, now time.Time) ([]trendCount, []trendCount, error) {
+func (p *Platform) queryConnectionTrends(ctx context.Context, host string, now time.Time, window time.Duration) ([]trendCount, []trendCount, error) {
 	db := p.db
 	source := "events WHERE kind='connection_summary'"
 	hour := "substr(received_at,1,13) || ':00:00Z'"
@@ -40,7 +50,7 @@ func (p *Platform) queryConnectionTrends(ctx context.Context, host string, now t
 		bound = "parseDateTime64BestEffort(?, 9, 'UTC')"
 	}
 	const layout = "2006-01-02T15:04:05.000000000Z"
-	args := []any{now.Add(-24 * time.Hour).Format(layout), now.Format(layout)}
+	args := []any{now.Add(-window).UTC().Format(layout), now.UTC().Format(layout)}
 	source += " AND " + timestamp + " >= " + bound + " AND " + timestamp + " < " + bound
 	if host != "" {
 		source += " AND host_id = ?"
