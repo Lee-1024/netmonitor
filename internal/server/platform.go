@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -17,19 +18,26 @@ import (
 
 // PlatformOptions 是单机试用后端配置；凭据从文件读取，不能写入日志。
 type PlatformOptions struct {
-	DBPath, AdminToken, WebDir, ArtifactDir string
-	AgentTokens                             map[string]string
-	MaxEvents                               int
+	PostgresMaxOpen, PostgresMaxIdle, PostgresLifetimeMinutes                                          int
+	ClickHouseMaxOpen, ClickHouseMaxIdle, ClickHouseDialSeconds, ClickHouseWriteSeconds, RetentionDays int
+	Accounts, SecureCookie                                                                             bool
+	BootstrapPassword                                                                                  string
+	PostgresDSN, ClickHouseDSN                                                                         string
+	DBPath, AdminToken, WebDir, ArtifactDir                                                            string
+	AgentTokens                                                                                        map[string]string
+	MaxEvents                                                                                          int
 }
 type Platform struct {
-	db     *sql.DB
-	opts   PlatformOptions
-	logger *slog.Logger
+	loginSlots chan struct{}
+	analytics  *sql.DB
+	db         *sql.DB
+	opts       PlatformOptions
+	logger     *slog.Logger
 }
 
 // OpenPlatform 使用 SQLite WAL + FULL 同步提供初版持久化。接口隔离便于后续迁移集中存储。
 func OpenPlatform(opts PlatformOptions, logger *slog.Logger) (*Platform, error) {
-	if opts.AdminToken == "" || len(opts.AgentTokens) == 0 {
+	if (!opts.Accounts && opts.AdminToken == "") || len(opts.AgentTokens) == 0 {
 		return nil, fmt.Errorf("启用平台需要管理员和 Agent 凭据")
 	}
 	seen := map[string]bool{opts.AdminToken: true}
@@ -41,6 +49,17 @@ func OpenPlatform(opts PlatformOptions, logger *slog.Logger) (*Platform, error) 
 	}
 	if opts.MaxEvents <= 0 {
 		opts.MaxEvents = 100000
+	}
+	if opts.PostgresDSN != "" || opts.ClickHouseDSN != "" {
+		if opts.PostgresDSN == "" || opts.ClickHouseDSN == "" {
+			return nil, fmt.Errorf("必须同时配置 PostgreSQL 和 ClickHouse")
+		}
+		p := &Platform{opts: opts, logger: logger}
+		if err := p.openExternal(); err != nil {
+			_ = p.Close()
+			return nil, err
+		}
+		return p.finishOpen()
 	}
 	if err := os.MkdirAll(filepath.Dir(opts.DBPath), 0700); err != nil {
 		return nil, err
@@ -64,16 +83,24 @@ func OpenPlatform(opts PlatformOptions, logger *slog.Logger) (*Platform, error) 
 		db.Close()
 		return nil, err
 	}
-	return p, nil
+	return p.finishOpen()
 }
-func (p *Platform) Close() error { return p.db.Close() }
+func (p *Platform) Close() error {
+	var errs []error
+	for _, db := range []*sql.DB{p.analytics, p.db} {
+		if db != nil {
+			errs = append(errs, db.Close())
+		}
+	}
+	return errors.Join(errs...)
+}
 func (p *Platform) authorized(r *http.Request) (string, bool) {
 	raw := r.Header.Get("Authorization")
 	if !strings.HasPrefix(raw, "Bearer ") {
 		return "", false
 	}
 	token := strings.TrimPrefix(raw, "Bearer ")
-	if subtle.ConstantTimeCompare([]byte(token), []byte(p.opts.AdminToken)) == 1 {
+	if !p.opts.Accounts && subtle.ConstantTimeCompare([]byte(token), []byte(p.opts.AdminToken)) == 1 {
 		return "", true
 	}
 	for host, expected := range p.opts.AgentTokens {
@@ -130,9 +157,22 @@ func (p *Platform) Handler() http.Handler {
 			writeJSON(w, 503, map[string]string{"status": "not_ready"})
 			return
 		}
+		if p.analytics != nil && p.analytics.PingContext(r.Context()) != nil {
+			writeJSON(w, 503, map[string]string{"status": "not_ready"})
+			return
+		}
 		writeJSON(w, 200, map[string]string{"status": "ready"})
 	})
 	api := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/session", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]any{"accounts": p.opts.Accounts, "username": p.sessionUser(r)})
+	})
+	if p.opts.Accounts {
+		mux.HandleFunc("POST /api/v1/login", p.login)
+		mux.HandleFunc("POST /api/v1/logout", p.logout)
+		api.HandleFunc("GET /api/v1/users", p.users)
+		api.HandleFunc("POST /api/v1/users", p.users)
+	}
 	api.HandleFunc("POST /api/v1/agent/events", p.ingest)
 	api.HandleFunc("POST /api/v1/agent/heartbeat", p.heartbeat)
 	api.HandleFunc("GET /api/v1/events", p.events)
@@ -147,6 +187,9 @@ func (p *Platform) Handler() http.Handler {
 	mux.Handle("/api/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, admin := p.authorized(r)
 		agentRoute := strings.HasPrefix(r.URL.Path, "/api/v1/agent/")
+		if p.opts.Accounts && !agentRoute {
+			admin = p.sessionUser(r) != ""
+		}
 		if (agentRoute && host == "") || (!agentRoute && !admin) {
 			writeJSON(w, 401, map[string]string{"error": "身份凭据无效或无权访问"})
 			return
@@ -175,7 +218,7 @@ func (p *Platform) heartbeat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data, _ := json.Marshal(metadata)
-	_, err := p.db.ExecContext(r.Context(), `INSERT INTO hosts VALUES(?,?,?) ON CONFLICT(host_id) DO UPDATE SET last_seen=excluded.last_seen,metadata=excluded.metadata`, host, time.Now().UTC().Format(time.RFC3339Nano), string(data))
+	_, err := p.db.ExecContext(r.Context(), p.bind(`INSERT INTO hosts VALUES(?,?,?) ON CONFLICT(host_id) DO UPDATE SET last_seen=excluded.last_seen,metadata=excluded.metadata`), host, time.Now().UTC().Format(time.RFC3339Nano), string(data))
 	if err != nil {
 		p.failure(w, err)
 		return

@@ -1,0 +1,149 @@
+package server
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/ClickHouse/clickhouse-go/v2"
+	_ "github.com/jackc/pgx/v5/stdlib"
+)
+
+const metadataSchema = `
+ CREATE TABLE IF NOT EXISTS hosts(host_id TEXT PRIMARY KEY,last_seen TEXT NOT NULL,metadata TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS releases(version TEXT PRIMARY KEY,manifest TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS upgrades(id TEXT PRIMARY KEY,host_id TEXT NOT NULL,version TEXT NOT NULL,status TEXT NOT NULL,message TEXT NOT NULL,updated_at TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS audit(seq BIGSERIAL PRIMARY KEY,at TEXT NOT NULL,action TEXT NOT NULL,object TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS event_identity(seq BIGSERIAL PRIMARY KEY,host_id TEXT NOT NULL,id TEXT NOT NULL,received_at TIMESTAMPTZ NOT NULL,delivered BOOLEAN NOT NULL DEFAULT FALSE,UNIQUE(host_id,id));`
+
+const clickhouseSchema = `CREATE TABLE IF NOT EXISTS netmonitor_events (
+ seq Int64, id String, host_id String, kind LowCardinality(String),
+ received_at DateTime64(6, 'UTC'), payload String
+) ENGINE = ReplacingMergeTree
+PARTITION BY toDate(received_at)
+ORDER BY seq
+TTL toDateTime(received_at + INTERVAL 1 MONTH) DELETE`
+
+// 查询先隐藏过期记录，物理删除由 ClickHouse 后台 TTL 合并执行。
+func (p *Platform) eventExpiry() string {
+	if p.opts.RetentionDays == 0 {
+		return "toDateTime(received_at + INTERVAL 1 MONTH)"
+	}
+	return fmt.Sprintf("toDateTime(received_at + INTERVAL %d DAY)", p.opts.RetentionDays)
+}
+
+func (p *Platform) liveEvents() string {
+	return "netmonitor_events FINAL WHERE " + p.eventExpiry() + " > now()"
+}
+
+func (p *Platform) openExternal() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	var err error
+	p.db, err = sql.Open("pgx", p.opts.PostgresDSN)
+	if err != nil {
+		return fmt.Errorf("初始化 PostgreSQL 连接失败")
+	}
+	p.db.SetMaxOpenConns(p.opts.PostgresMaxOpen)
+	p.db.SetMaxIdleConns(p.opts.PostgresMaxIdle)
+	p.db.SetConnMaxLifetime(time.Duration(p.opts.PostgresLifetimeMinutes) * time.Minute)
+	options, err := clickhouse.ParseDSN(p.opts.ClickHouseDSN)
+	if err != nil {
+		return fmt.Errorf("初始化 ClickHouse 连接失败")
+	}
+	options.DialTimeout = time.Duration(p.opts.ClickHouseDialSeconds) * time.Second
+	p.analytics = clickhouse.OpenDB(options)
+	p.analytics.SetMaxOpenConns(p.opts.ClickHouseMaxOpen)
+	p.analytics.SetMaxIdleConns(p.opts.ClickHouseMaxIdle)
+	if err = p.db.PingContext(ctx); err != nil {
+		return fmt.Errorf("PostgreSQL 连接失败，请检查地址、凭据和 TLS")
+	}
+	if err = p.analytics.PingContext(ctx); err != nil {
+		return fmt.Errorf("ClickHouse 连接失败，请检查地址、凭据和 TLS")
+	}
+	for _, statement := range strings.Split(metadataSchema, ";") {
+		if strings.TrimSpace(statement) == "" {
+			continue
+		}
+		if _, err = p.db.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("初始化 PostgreSQL 表失败，请检查数据库权限")
+		}
+	}
+	schema := strings.Replace(clickhouseSchema, "toDateTime(received_at + INTERVAL 1 MONTH)", p.eventExpiry(), 1)
+	if _, err = p.analytics.ExecContext(ctx, schema); err != nil {
+		return fmt.Errorf("初始化 ClickHouse 事件表失败，请检查版本和建表权限")
+	}
+	return nil
+}
+
+// bind 仅用于源码中的管理 SQL，将 SQLite 占位符换成 PostgreSQL 的编号。
+func (p *Platform) bind(query string) string {
+	if p.analytics == nil {
+		return query
+	}
+	var out strings.Builder
+	for i, part := range strings.Split(query, "?") {
+		if i > 0 {
+			fmt.Fprintf(&out, "$%d", i)
+		}
+		out.WriteString(part)
+	}
+	return out.String()
+}
+
+func (p *Platform) insertExternal(ctx context.Context, host string, events []eventInput) error {
+	type record struct {
+		seq   int64
+		at    time.Time
+		event eventInput
+	}
+	records := make([]record, 0, len(events))
+	// 首次接收时间和序号先持久化。ClickHouse 写入失败后重试沿用原分区与排序键。
+	for _, event := range events {
+		item := record{event: event}
+		var delivered bool
+		err := p.db.QueryRowContext(ctx, `INSERT INTO event_identity(host_id,id,received_at)
+ VALUES($1,$2,clock_timestamp()) ON CONFLICT(host_id,id) DO UPDATE SET id=excluded.id
+ RETURNING seq,received_at,delivered`, host, event.ID).Scan(&item.seq, &item.at, &delivered)
+		if err != nil {
+			return fmt.Errorf("分配事件标识: %w", err)
+		}
+		if !delivered {
+			records = append(records, item)
+		}
+	}
+	if len(records) == 0 {
+		return nil
+	}
+	if p.opts.ClickHouseWriteSeconds > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(p.opts.ClickHouseWriteSeconds)*time.Second)
+		defer cancel()
+	}
+	tx, err := p.analytics.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	stmt, err := tx.PrepareContext(ctx, "INSERT INTO netmonitor_events (seq,id,host_id,kind,received_at,payload) ")
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	for _, item := range records {
+		if _, err = stmt.ExecContext(ctx, item.seq, item.event.ID, host, item.event.Kind, item.at.UTC(), string(item.event.Payload)); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	ids := make([]int64, 0, len(records))
+	for _, item := range records {
+		ids = append(ids, item.seq)
+	}
+	_, err = p.db.ExecContext(ctx, "UPDATE event_identity SET delivered=TRUE WHERE seq=ANY($1)", ids)
+	return err
+}

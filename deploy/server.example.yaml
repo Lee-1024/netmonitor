@@ -1,0 +1,42 @@
+# 从仓库根目录启动时，下面的相对路径以仓库根目录为基准。
+server:
+  listen: '127.0.0.1:8080'
+  # 前端由 Nginx 独立托管。
+  web_dir: ''
+  artifact_dir: artifacts
+logging:
+  level: info
+
+# 数据库须预先创建。密码按原文填写，程序负责连接字符串编码。
+postgresql:
+  host: pg
+  port: 5432
+  user: netmonitor
+  password: 'CHANGE_ME'
+  database: netmonitor
+  sslmode: require
+  max_open_conns: 25
+  max_idle_conns: 5
+  conn_max_lifetime_minutes: 30
+clickhouse:
+  enabled: true
+  address: 'http://clickhouse:8123'
+  database: netmonitor
+  username: netmonitor
+  password: 'CHANGE_ME'
+  max_open_conns: 10
+  max_idle_conns: 5
+  dial_timeout_seconds: 5
+  write_timeout_seconds: 30
+  retention_days: 30
+
+auth:
+  enabled: true
+  # 首次启动创建 admin，初始化后可移除此项。
+  bootstrap_password: 'CHANGE_ME_BEFORE_START'
+  secure_cookie: true
+
+# 每台主机使用独立令牌。将对应令牌单独分发给该主机。
+agents:
+  tokens:
+    linux-01: 'CHANGE_ME_AGENT_TOKEN'

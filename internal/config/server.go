@@ -2,31 +2,51 @@
 package config
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // Server 是中央服务的启动参数。默认仅监听本机，避免开发服务意外暴露。
 type Server struct {
-	Listen      string
-	LogLevel    string
-	DBPath      string
-	Credentials string
-	WebDir      string
-	TLSCert     string
-	TLSKey      string
-	MaxEvents   int
-	ArtifactDir string
+	LocalAgentTokenOutput string            `json:"-" yaml:"-"`
+	Postgres              Postgres          `json:"-" yaml:"-"`
+	ClickHouse            ClickHouse        `json:"-" yaml:"-"`
+	AgentTokens           map[string]string `yaml:"agent_tokens"`
+	BootstrapPassword     string            `yaml:"bootstrap_password"`
+	Accounts              bool              `yaml:"accounts"`
+	PostgresDSN           string            `yaml:"postgres_dsn"`
+	ClickHouseDSN         string            `yaml:"clickhouse_dsn"`
+	BootstrapPasswordFile string            `yaml:"bootstrap_password_file"`
+	SecureCookie          bool              `yaml:"secure_cookie"`
+	Listen                string            `yaml:"listen"`
+	LogLevel              string            `yaml:"log_level"`
+	DBPath                string            `yaml:"db_path"`
+	Credentials           string            `yaml:"credentials_file"`
+	WebDir                string            `yaml:"web_dir"`
+	TLSCert               string            `yaml:"tls_cert"`
+	TLSKey                string            `yaml:"tls_key"`
+	MaxEvents             int               `yaml:"max_events"`
+	ArtifactDir           string            `yaml:"artifact_dir"`
 }
 
 // ParseServer 不读取全局参数，便于测试与复用；未知参数直接报错。
 func ParseServer(args []string) (Server, error) {
 	var c Server
+	var path string
 	fs := flag.NewFlagSet("netmonitor-server", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
+	fs.BoolVar(&c.SecureCookie, "secure-cookie", false, "仅在 HTTPS 下发送登录 Cookie")
+	fs.StringVar(&c.LocalAgentTokenOutput, "local-agent-token-output", "", "开发启动时导出本机 Agent 令牌到临时文件")
+	fs.StringVar(&path, "config", "", "服务端 YAML 配置文件")
 	fs.StringVar(&c.Listen, "listen", "127.0.0.1:8080", "HTTP 监听地址")
 	fs.StringVar(&c.LogLevel, "log-level", "info", "日志级别 debug/info/warn/error")
 	fs.StringVar(&c.DBPath, "db", "data/netmonitor.db", "平台 SQLite 数据库路径")
@@ -38,6 +58,36 @@ func ParseServer(args []string) (Server, error) {
 	fs.IntVar(&c.MaxEvents, "max-events", 100000, "最多保留的事件数，试用后端容量限制")
 	if err := fs.Parse(args); err != nil {
 		return c, err
+	}
+	if path != "" {
+		overrides := map[string]string{}
+		fs.Visit(func(f *flag.Flag) { overrides[f.Name] = f.Value.String() })
+		file, err := os.Open(path)
+		if err != nil {
+			return c, err
+		}
+		defer file.Close()
+		var decoder interface{ Decode(any) error }
+		if strings.EqualFold(filepath.Ext(path), ".json") {
+			legacy := json.NewDecoder(file)
+			legacy.DisallowUnknownFields()
+			decoder = legacy
+		} else {
+			decoder = &serverYAML{decoder: yaml.NewDecoder(file)}
+		}
+		if err := decoder.Decode(&c); err != nil {
+			return c, fmt.Errorf("无法解析服务端配置，请检查字段名和类型")
+		}
+		var extra any
+		if decoder.Decode(&extra) != io.EOF {
+			return c, fmt.Errorf("配置文件只允许一个配置文档")
+		}
+		// 显式命令行参数覆盖文件，未指定的值保留文件设置。
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name != "config" {
+				_ = f.Value.Set(overrides[f.Name])
+			}
+		})
 	}
 	if fs.NArg() != 0 {
 		return c, fmt.Errorf("不支持位置参数")
@@ -61,5 +111,5 @@ func ParseServer(args []string) (Server, error) {
 	default:
 		return c, fmt.Errorf("log-level 必须为 debug/info/warn/error")
 	}
-	return c, nil
+	return c, c.resolveDatabases()
 }

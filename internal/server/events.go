@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -28,44 +29,11 @@ func (p *Platform) ingest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	tx, err := p.db.BeginTx(r.Context(), nil)
-	if err != nil {
-		p.failure(w, err)
-		return
-	}
-	defer tx.Rollback()
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	for _, e := range batch.Events {
-		// 幂等重试按 host/id 唯一；不同主机不能相互覆盖。
-		result, insertErr := tx.ExecContext(r.Context(), `INSERT OR IGNORE INTO receipts VALUES(?,?,?)`, host, e.ID, now)
-		if insertErr != nil {
-			p.failure(w, insertErr)
+	if err := p.storeEvents(r.Context(), host, batch.Events); err != nil {
+		if errors.Is(err, errReceiptCapacity) {
+			writeJSON(w, 507, map[string]string{"error": err.Error()})
 			return
 		}
-		inserted, _ := result.RowsAffected()
-		if inserted == 0 {
-			continue
-		}
-		if _, err = tx.ExecContext(r.Context(), `INSERT OR IGNORE INTO events(id,host_id,kind,received_at,payload) VALUES(?,?,?,?,?)`, e.ID, host, e.Kind, now, string(e.Payload)); err != nil {
-			p.failure(w, err)
-			return
-		}
-	}
-	var receipts int64
-	if err = tx.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM receipts`).Scan(&receipts); err != nil {
-		p.failure(w, err)
-		return
-	}
-	if receipts > 2000000 {
-		writeJSON(w, 507, map[string]string{"error": "去重记录达到试用容量上限，需扩容或迁移存储"})
-		return
-	}
-	_, err = tx.ExecContext(r.Context(), `DELETE FROM events WHERE seq <= (SELECT seq FROM events ORDER BY seq DESC LIMIT 1 OFFSET ?)`, p.opts.MaxEvents)
-	if err != nil {
-		p.failure(w, err)
-		return
-	}
-	if err = tx.Commit(); err != nil {
 		p.failure(w, err)
 		return
 	}
@@ -83,63 +51,43 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	query := `SELECT seq,id,host_id,kind,received_at,payload FROM events WHERE 1=1`
-	args := []any{}
-	for _, field := range []string{"host_id", "kind"} {
-		if value := r.URL.Query().Get(field); value != "" {
-			query += " AND " + field + "=?"
-			args = append(args, value)
+	var bounds [2]time.Time
+	for index, name := range []string{"from", "to"} {
+		if value := r.URL.Query().Get(name); value != "" {
+			parsed, err := time.Parse(time.RFC3339, value)
+			if err != nil {
+				writeJSON(w, 400, map[string]string{"error": "时间范围须使用 RFC3339"})
+				return
+			}
+			bounds[index] = parsed
 		}
 	}
+	if !bounds[0].IsZero() && !bounds[1].IsZero() && !bounds[0].Before(bounds[1]) {
+		writeJSON(w, 400, map[string]string{"error": "结束时间必须晚于开始时间"})
+		return
+	}
+	var before int64
 	if raw := r.URL.Query().Get("before"); raw != "" {
 		seq, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil || seq <= 0 {
 			writeJSON(w, 400, map[string]string{"error": "非法分页游标"})
 			return
 		}
-		query += " AND seq<?"
-		args = append(args, seq)
+		before = seq
 	}
 	q := r.URL.Query().Get("q")
 	if len(q) > 200 {
 		writeJSON(w, 400, map[string]string{"error": "搜索条件过长"})
 		return
 	}
-	if q != "" {
-		query += " AND instr(payload,?)>0"
-		args = append(args, q)
-	}
-	query += " ORDER BY seq DESC LIMIT ?"
-	args = append(args, limit+1)
-	rows, err := p.db.QueryContext(r.Context(), query, args...)
+	items, next, err := p.queryEvents(r.Context(), bounds, map[string]string{"host_id": r.URL.Query().Get("host_id"), "kind": r.URL.Query().Get("kind")}, before, q, limit)
 	if err != nil {
-		p.failure(w, err)
-		return
-	}
-	defer rows.Close()
-	items := []map[string]any{}
-	next := ""
-	var last int64
-	for rows.Next() {
-		var seq int64
-		var id, host, kind, at, payload string
-		if err := rows.Scan(&seq, &id, &host, &kind, &at, &payload); err != nil {
-			p.failure(w, err)
-			return
-		}
-		if len(items) == limit {
-			next = strconv.FormatInt(last, 10)
-			break
-		}
-		last = seq
-		items = append(items, map[string]any{"id": id, "host_id": host, "kind": kind, "received_at": at, "payload": json.RawMessage(payload)})
-	}
-	if err = rows.Err(); err != nil {
 		p.failure(w, err)
 		return
 	}
 	writeJSON(w, 200, map[string]any{"items": items, "next_cursor": next})
 }
+
 func (p *Platform) hosts(w http.ResponseWriter, r *http.Request) {
 	rows, err := p.db.QueryContext(r.Context(), `SELECT host_id,last_seen,metadata FROM hosts ORDER BY host_id`)
 	if err != nil {
@@ -173,6 +121,18 @@ func (p *Platform) stats(w http.ResponseWriter, r *http.Request) {
 	var last string
 	if err := p.db.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM hosts`).Scan(&hosts); err != nil {
 		p.failure(w, err)
+		return
+	}
+	if p.analytics != nil {
+		var latest time.Time
+		if err := p.analytics.QueryRowContext(r.Context(), "SELECT count(), max(received_at) FROM "+p.liveEvents()).Scan(&events, &latest); err != nil {
+			p.failure(w, err)
+			return
+		}
+		if events > 0 {
+			last = latest.UTC().Format(time.RFC3339Nano)
+		}
+		writeJSON(w, 200, map[string]any{"hosts": hosts, "events": events, "last_event_at": last, "retention_days": p.opts.RetentionDays, "storage": "postgres_clickhouse"})
 		return
 	}
 	if err := p.db.QueryRowContext(r.Context(), `SELECT COUNT(*),COALESCE(MAX(received_at),'') FROM events`).Scan(&events, &last); err != nil {

@@ -53,11 +53,11 @@ func (p *Platform) importRelease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	if _, err = tx.ExecContext(r.Context(), `INSERT INTO releases VALUES(?,?)`, m.Version, string(raw)); err != nil {
+	if _, err = tx.ExecContext(r.Context(), p.bind(`INSERT INTO releases VALUES(?,?)`), m.Version, string(raw)); err != nil {
 		writeJSON(w, 409, map[string]string{"error": "版本已存在，不可覆盖"})
 		return
 	}
-	_, err = tx.ExecContext(r.Context(), `INSERT INTO audit(at,action,object) VALUES(?,?,?)`, time.Now().UTC().Format(time.RFC3339Nano), "release_import", m.Version)
+	_, err = tx.ExecContext(r.Context(), p.bind(`INSERT INTO audit(at,action,object) VALUES(?,?,?)`), time.Now().UTC().Format(time.RFC3339Nano), "release_import", m.Version)
 	if err != nil {
 		p.failure(w, err)
 		return
@@ -116,11 +116,18 @@ func (p *Platform) createUpgrade(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 	var raw, meta string
-	if err = tx.QueryRowContext(r.Context(), `SELECT manifest FROM releases WHERE version=?`, input.Version).Scan(&raw); err != nil {
+	if p.analytics != nil {
+		// 同一主机的升级创建与状态更新在 PostgreSQL 事务内串行。
+		if _, err = tx.ExecContext(r.Context(), "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", input.HostID); err != nil {
+			p.failure(w, err)
+			return
+		}
+	}
+	if err = tx.QueryRowContext(r.Context(), p.bind(`SELECT manifest FROM releases WHERE version=?`), input.Version).Scan(&raw); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "发布版本不存在"})
 		return
 	}
-	if err = tx.QueryRowContext(r.Context(), `SELECT metadata FROM hosts WHERE host_id=?`, input.HostID).Scan(&meta); err != nil {
+	if err = tx.QueryRowContext(r.Context(), p.bind(`SELECT metadata FROM hosts WHERE host_id=?`), input.HostID).Scan(&meta); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "主机尚未上报环境，不能升级"})
 		return
 	}
@@ -133,7 +140,7 @@ func (p *Platform) createUpgrade(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var active int
-	if err = tx.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM upgrades WHERE host_id=? AND status NOT IN ('succeeded','failed','rolled_back')`, input.HostID).Scan(&active); err != nil {
+	if err = tx.QueryRowContext(r.Context(), p.bind(`SELECT COUNT(*) FROM upgrades WHERE host_id=? AND status NOT IN ('succeeded','failed','rolled_back')`), input.HostID).Scan(&active); err != nil {
 		p.failure(w, err)
 		return
 	}
@@ -147,9 +154,9 @@ func (p *Platform) createUpgrade(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := upgrade{ID: hex.EncodeToString(id[:]), HostID: input.HostID, Version: input.Version, Status: "pending", UpdatedAt: time.Now().UTC().Format(time.RFC3339Nano)}
-	_, err = tx.ExecContext(r.Context(), `INSERT INTO upgrades VALUES(?,?,?,?,?,?)`, u.ID, u.HostID, u.Version, u.Status, "", u.UpdatedAt)
+	_, err = tx.ExecContext(r.Context(), p.bind(`INSERT INTO upgrades VALUES(?,?,?,?,?,?)`), u.ID, u.HostID, u.Version, u.Status, "", u.UpdatedAt)
 	if err == nil {
-		_, err = tx.ExecContext(r.Context(), `INSERT INTO audit(at,action,object) VALUES(?,?,?)`, u.UpdatedAt, "upgrade_create", u.ID)
+		_, err = tx.ExecContext(r.Context(), p.bind(`INSERT INTO audit(at,action,object) VALUES(?,?,?)`), u.UpdatedAt, "upgrade_create", u.ID)
 	}
 	if err != nil {
 		p.failure(w, err)
@@ -168,7 +175,7 @@ func (p *Platform) pollUpgrade(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var id, raw string
-	err := p.db.QueryRowContext(r.Context(), `SELECT u.id,r.manifest FROM upgrades u JOIN releases r ON u.version=r.version WHERE u.host_id=? AND u.status NOT IN ('succeeded','failed','rolled_back') ORDER BY u.updated_at LIMIT 1`, host).Scan(&id, &raw)
+	err := p.db.QueryRowContext(r.Context(), p.bind(`SELECT u.id,r.manifest FROM upgrades u JOIN releases r ON u.version=r.version WHERE u.host_id=? AND u.status NOT IN ('succeeded','failed','rolled_back') ORDER BY u.updated_at LIMIT 1`), host).Scan(&id, &raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeJSON(w, 200, map[string]any{"item": nil})
 		return
@@ -205,7 +212,13 @@ func (p *Platform) upgradeStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 	var previous string
-	if err = tx.QueryRowContext(r.Context(), `SELECT status FROM upgrades WHERE id=? AND host_id=?`, r.PathValue("id"), host).Scan(&previous); err != nil {
+	if p.analytics != nil {
+		if _, err = tx.ExecContext(r.Context(), "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", host); err != nil {
+			p.failure(w, err)
+			return
+		}
+	}
+	if err = tx.QueryRowContext(r.Context(), p.bind(`SELECT status FROM upgrades WHERE id=? AND host_id=?`), r.PathValue("id"), host).Scan(&previous); err != nil {
 		writeJSON(w, 404, map[string]string{"error": "任务不存在"})
 		return
 	}
@@ -214,7 +227,7 @@ func (p *Platform) upgradeStatus(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 409, map[string]string{"error": "终态不可更改"})
 		return
 	}
-	_, err = tx.ExecContext(r.Context(), `UPDATE upgrades SET status=?,message=?,updated_at=? WHERE id=? AND host_id=?`, input.Status, input.Message, time.Now().UTC().Format(time.RFC3339Nano), r.PathValue("id"), host)
+	_, err = tx.ExecContext(r.Context(), p.bind(`UPDATE upgrades SET status=?,message=?,updated_at=? WHERE id=? AND host_id=?`), input.Status, input.Message, time.Now().UTC().Format(time.RFC3339Nano), r.PathValue("id"), host)
 	if err != nil {
 		p.failure(w, err)
 		return

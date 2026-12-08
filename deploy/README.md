@@ -1,5 +1,39 @@
 # Linux 部署与验收
 
+## 独立部署
+
+**管理端**。将 [YAML 示例](server.example.yaml) 复制为 `secrets/server.yaml`，设置权限 0600，填写两个数据库 DSN、初始密码和每台主机的令牌。首次启动后使用 `admin` 登录，初始化成功后可移除 `bootstrap_password`。
+
+```bash
+go build -o bin/server ./cmd/server
+./bin/server --config secrets/server.yaml
+```
+
+**前端**。在构建机运行 `cd web && npm ci && npm run build`，把 `web/dist/` 部署到 Nginx 的站点目录。通过同一站点代理 `/api/` 和 `/artifacts/`，保留请求路径，以便浏览器会话和 Agent 使用该入口。
+
+```nginx
+location / { try_files $uri $uri/ /index.html; }
+location /api/ { proxy_pass http://127.0.0.1:8080; }
+location /artifacts/ { proxy_pass http://127.0.0.1:8080; }
+```
+
+如果 Nginx 和管理端分机部署，将上游替换为管理端私网地址，并在 YAML 的 `listen` 中绑定对应私网接口。浏览器通过 HTTPS 使用 `secure_cookie: true`。
+
+**Agent**。将目标架构的 Linux 二进制和该主机的令牌部署到受监控主机，以具备 eBPF 权限的账号启动。
+
+```bash
+sudo ./agent --run --server https://monitor.example.internal --host-id linux-01 \
+  --token-file /etc/netmonitor/agent.token --spool-dir /var/lib/netmonitor/spool
+```
+
+`deploy/start.sh` 用于同机开发测试。生产服务各自按上述方式启动。
+
+同时设置 `NETMONITOR_POSTGRES_DSN` 和 `NETMONITOR_CLICKHOUSE_DSN` 后，通过原启动脚本启动双库模式。DSN 示例为 `postgres://user:password@pg:5432/netmonitor?sslmode=require` 和 `clickhouse://user:password@ch:9000/netmonitor`。请通过私有环境配置注入真实密码。数据库需预先创建，账号需有建表及对应读写权限。
+
+ClickHouse 事件按 UTC 接收日期分区。示例按接收时间保留 30 天，到期后退出查询范围，由 TTL 后台合并删除。已经建表的部署修改保留期时，需要同步更新现有表的 TTL。PostgreSQL 保留事件标识和投递状态供重试去重。原 SQLite 数据需另行迁移。
+
+连接池上限按管理端实例计算。示例中每实例最多使用 25 个 PostgreSQL 连接和 10 个 ClickHouse 连接。多实例部署时应按实例数计算总预算，并给数据库的其他客户端留出连接。ClickHouse 当前按上报请求批量写入，数据库确认后才向 Agent 确认。
+
 在仓库根目录构建 `go build -o bin/agent ./cmd/agent` 与 `go build -o bin/updater ./cmd/updater`。在 Linux root 环境执行 `bash deploy/install-agent.sh "$PWD/bin"`。安装器只支持首次安装，保留 bootstrap 回滚目标，不覆盖已有安装。
 
 管理员预先安全分发 `/etc/netmonitor/agent.token`（仅本机令牌，0600）和 `/etc/netmonitor/release-public.pem`（PKIX PEM Ed25519 公钥），创建 root 所有的 0600 `/etc/netmonitor/agent.env`：

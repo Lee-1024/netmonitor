@@ -1,0 +1,129 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strconv"
+	"time"
+)
+
+var errReceiptCapacity = errors.New("去重记录达到试用容量上限，需扩容或迁移存储")
+
+func (p *Platform) storeEvents(ctx context.Context, host string, events []eventInput) error {
+	if p.analytics != nil {
+		return p.insertExternal(ctx, host, events)
+	}
+	tx, err := p.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	for _, e := range events {
+		// 幂等重试按 host/id 唯一；不同主机不能相互覆盖。
+		result, insertErr := tx.ExecContext(ctx, `INSERT OR IGNORE INTO receipts VALUES(?,?,?)`, host, e.ID, now)
+		if insertErr != nil {
+			return insertErr
+		}
+		inserted, _ := result.RowsAffected()
+		if inserted == 0 {
+			continue
+		}
+		if _, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO events(id,host_id,kind,received_at,payload) VALUES(?,?,?,?,?)`, e.ID, host, e.Kind, now, string(e.Payload)); err != nil {
+			return err
+		}
+	}
+	var receipts int64
+	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM receipts`).Scan(&receipts); err != nil {
+		return err
+	}
+	if receipts > 2000000 {
+		return errReceiptCapacity
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM events WHERE seq <= (SELECT seq FROM events ORDER BY seq DESC LIMIT 1 OFFSET ?)`, p.opts.MaxEvents)
+	if err != nil {
+		return err
+	}
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (p *Platform) queryEvents(ctx context.Context, bounds [2]time.Time, filters map[string]string, before int64, q string, limit int) ([]map[string]any, string, error) {
+	query := `SELECT seq,id,host_id,kind,received_at,payload FROM events WHERE 1=1`
+	args := []any{}
+	// 历史时间戳的小数秒位数不固定，转成固定宽度 UTC 后再比较。
+	const utcLayout = "2006-01-02T15:04:05.000000000Z"
+	const normalizedTime = "(substr(received_at,1,19) || '.' || substr(substr(received_at,21,length(received_at)-21) || '000000000',1,9) || 'Z')"
+	db, timeColumn := p.db, normalizedTime
+	if p.analytics != nil {
+		db, timeColumn = p.analytics, "received_at"
+		query = "SELECT seq,id,host_id,kind,received_at,payload FROM " + p.liveEvents()
+	}
+	for index, operator := range []string{">=", "<"} {
+		if !bounds[index].IsZero() {
+			query += " AND " + timeColumn + operator
+			if p.analytics != nil {
+				query += "parseDateTime64BestEffort(?, 9, 'UTC')"
+			} else {
+				query += "?"
+			}
+			args = append(args, bounds[index].UTC().Format(utcLayout))
+		}
+	}
+	for _, field := range []string{"host_id", "kind"} {
+		if value := filters[field]; value != "" {
+			query += " AND " + field + "=?"
+			args = append(args, value)
+		}
+	}
+	if before > 0 {
+		query += " AND seq<?"
+		args = append(args, before)
+	}
+	if q != "" {
+		if p.analytics != nil {
+			query += " AND position(payload,?)>0"
+		} else {
+			query += " AND instr(payload,?)>0"
+		}
+		args = append(args, q)
+	}
+	query += " ORDER BY seq DESC LIMIT ?"
+	args = append(args, limit+1)
+	rows, err := db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, "", err
+	}
+	defer rows.Close()
+	items := []map[string]any{}
+	next := ""
+	var last int64
+	for rows.Next() {
+		var seq int64
+		var id, host, kind, at, payload string
+		var timestamp time.Time
+		var scanTime any = &at
+		if p.analytics != nil {
+			scanTime = &timestamp
+		}
+		if err := rows.Scan(&seq, &id, &host, &kind, scanTime, &payload); err != nil {
+			return nil, "", err
+		}
+		if p.analytics != nil {
+			at = timestamp.UTC().Format(time.RFC3339Nano)
+		}
+		if len(items) == limit {
+			next = strconv.FormatInt(last, 10)
+			break
+		}
+		last = seq
+		items = append(items, map[string]any{"id": id, "host_id": host, "kind": kind, "received_at": at, "payload": json.RawMessage(payload)})
+	}
+	if err = rows.Err(); err != nil {
+		return nil, "", err
+	}
+	return items, next, nil
+}

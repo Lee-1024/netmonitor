@@ -17,26 +17,21 @@ if [[ -n "$host" ]]; then
   url="http://$host:$port"
 fi
 
-# 首次启动生成凭据，后续启动复用现有文件和数据库。
-if [[ ! -e secrets ]]; then
-  go run ./cmd/init-config --dir secrets
+config_args=()
+login_hint='请使用管理端配置中的账号登录'
+if [[ -f secrets/server.yaml ]]; then
+  config_args=(--config secrets/server.yaml)
+elif [[ -f secrets/server.yml ]]; then
+  config_args=(--config secrets/server.yml)
+elif [[ -f secrets/server.json ]]; then
+  config_args=(--config secrets/server.json)
+else
+  if [[ ! -e secrets ]]; then
+    go run ./cmd/init-config --dir secrets
+  fi
+  config_args=(--credentials-file secrets/credentials.json)
+  login_hint="管理员令牌文件 $PWD/secrets/admin.token"
 fi
-if [[ ! -r secrets/credentials.json ]]; then
-  echo '无法读取 secrets/credentials.json，请检查现有配置目录。' >&2
-  exit 1
-fi
-agent_host=$(python3 - <<'PY'
-import json
-from pathlib import Path
-
-token = Path('secrets/agent.token').read_text().strip()
-agents = json.loads(Path('secrets/credentials.json').read_text())['agents']
-matches = [host for host, value in agents.items() if token and value == token]
-if len(matches) != 1:
-    raise SystemExit('secrets/agent.token 必须匹配唯一的已配置主机。')
-print(matches[0])
-PY
-)
 
 (cd web && npm ci && npm run build)
 mkdir -p bin
@@ -45,25 +40,28 @@ go build -o bin/agent ./cmd/agent
 
 server_pid=''
 agent_pid=''
+work=$(mktemp -d)
 cleanup() {
   local pid
   for pid in "$agent_pid" "$server_pid"; do
     [[ -z "$pid" ]] || kill "$pid" 2>/dev/null || true
   done
   wait || true
+  rm -f -- "$work/agent.token"
+  rmdir -- "$work"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-./bin/server --listen "$listen" --credentials-file secrets/credentials.json \
-  --db data/netmonitor.db --web-dir web/dist &
+agent_host=$(./bin/server "${config_args[@]}" --listen "$listen" --local-agent-token-output "$work/agent.token")
+./bin/server "${config_args[@]}" --listen "$listen" --web-dir web/dist --tls-cert= --tls-key= --secure-cookie=false &
 server_pid=$!
 # Agent 的心跳与上传会重试，始终通过回环访问同机管理端。
 ./bin/agent --run --server "http://127.0.0.1:$port" --allow-insecure-http \
-  --host-id "$agent_host" --token-file secrets/agent.token --spool-dir data/spool &
+  --host-id "$agent_host" --token-file "$work/agent.token" --spool-dir "${SPOOL_DIR:-data/spool}" &
 agent_pid=$!
-printf '管理页面 %s\n管理员令牌文件 %s/secrets/admin.token\n' "$url" "$PWD"
+printf '管理页面 %s\n%s\n' "$url" "$login_hint"
 if wait -n "$server_pid" "$agent_pid"; then
   echo 'Server 或 Agent 已退出，正在停止另一进程。' >&2
   exit 1
