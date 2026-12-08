@@ -14,6 +14,30 @@ type Props = {
 const show = (value: unknown) => String(value ?? '—');
 const time = (value: string) => new Date(value).toLocaleString('zh-CN');
 
+function LatestUDP({hosts, host}: {hosts: Row[]; host: string}) {
+  return <div className="network-note">
+    <h2>最近心跳快照</h2>
+    {hosts.filter(item => !host || show(item.host_id) === host).map(item => {
+      const status = (item.capabilities as {udp_snapshot?: Row} | undefined)?.udp_snapshot;
+      const endpoints = Array.isArray(status?.endpoints) ? status.endpoints as Row[] : [];
+      return <section key={show(item.host_id)}>
+        <p>{show(item.host_id)} · {show(item.status)} · {status
+          ? `${time(show(status.sampled_at))} · ${status.read_failed ? '读取失败' : `发现 ${show(status.found)}，入队 ${show(status.queued)}`}`
+          : '尚未收到快照状态'}</p>
+        {endpoints.length > 0 && <div className="table-wrap"><table>
+          <thead><tr><th>本地端点</th><th>已关联对端</th><th>进程</th></tr></thead>
+          <tbody>{endpoints.map((endpoint, index) => <tr key={index}>
+            <td>{show(endpoint.local)}</td>
+            <td>{endpoint.state === 'connected' ? show(endpoint.remote) : '—'}</td>
+            <td>{(Array.isArray(endpoint.owners) ? endpoint.owners.map(actor).filter(Boolean).join(' / ') : '') || '—'}</td>
+          </tr>)}</tbody>
+        </table></div>}
+        {Number(status?.found) > endpoints.length && <p>当前心跳包含 {endpoints.length} 条端点明细。</p>}
+      </section>;
+    })}
+  </div>;
+}
+
 function actor(value: unknown) {
   if (!value || typeof value !== 'object') return '';
   const {comm, pid} = value as Row;
@@ -66,20 +90,14 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
         </select></label>
       </>}
     </div>
+    {mode === 'udp' && credential && <LatestUDP hosts={hosts} host={host}/>}
     {error ? <p className="network-note" role="alert">{error}</p> :
       !credential ? <p className="network-note">请先配置管理凭据。</p> :
       !data ? <p className="network-note" role="status">正在读取…</p> :
       mode === 'trends' ? <Trends items={items} truncated={Boolean(data.next_cursor)}/> :
       <>
-        {mode === 'udp' && <>
-          <p className="network-note">每五分钟采样存活的 UDP 套接字。两次采样之间开关的套接字可能只反映在收发计数中。</p>
-          <ul className="network-note">{hosts.filter(item => !host || show(item.host_id) === host).map(item => {
-            const status = (item.capabilities as {udp_snapshot?: Row} | undefined)?.udp_snapshot;
-            return <li key={show(item.host_id)}>{show(item.host_id)} · {status
-              ? `${time(show(status.sampled_at))} · ${status.read_failed ? '读取失败' : `发现 ${show(status.found)}，入队 ${show(status.queued)}`}`
-              : '尚未收到快照状态'}</li>;
-          })}</ul>
-        </>}{mode === 'services' && <p className="network-note">按 Agent 上报的 TCP 监听快照展示，时间为服务端接收时间。</p>}
+        {mode === 'udp' && <h2 className="network-note">已入库的历史快照</h2>}
+        {mode === 'services' && <p className="network-note">按 Agent 上报的 TCP 监听快照展示，时间为服务端接收时间。</p>}
         {!items.length ? <p className="network-note">暂无匹配记录。</p> :
           <div className="table-wrap"><table>
             <thead><tr><th>主机</th><th>本地端点</th>

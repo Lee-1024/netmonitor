@@ -12,10 +12,11 @@ import (
 )
 
 type udpSnapshotStatus struct {
-	SampledAt  time.Time `json:"sampled_at"`
-	Found      int       `json:"found"`
-	Queued     int       `json:"queued"`
-	ReadFailed bool      `json:"read_failed"`
+	SampledAt  time.Time                 `json:"sampled_at"`
+	Found      int                       `json:"found"`
+	Queued     int                       `json:"queued"`
+	ReadFailed bool                      `json:"read_failed"`
+	Endpoints  []collector.TCPConnection `json:"endpoints,omitempty"`
 }
 
 // 启动时补齐 TCP 存量，后续只刷新监听端点和 UDP 套接字。
@@ -42,6 +43,11 @@ func uploadSocketSnapshots(ctx context.Context, logger *slog.Logger, client *pip
 	}
 	if _, err := collector.AttachTCPOwners("/proc", rows); err != nil {
 		logger.Debug("快照进程归属不完整", "error", err)
+	}
+	// 心跳携带有界的最新快照，历史事件仍通过持久队列上报。
+	for _, row := range rows[:min(status.Found, 128)] {
+		row.Owners = row.Owners[:min(len(row.Owners), 8)]
+		status.Endpoints = append(status.Endpoints, row)
 	}
 	for index, row := range rows {
 		if ctx.Err() != nil {
