@@ -52,13 +52,18 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 		ticker := time.NewTicker(30 * time.Second)
 		defer ticker.Stop()
 		var interfaces interfaceSampler
-		var tcp tcpSampler
+		var tcp, udp protocolSampler
 		for {
 			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "limitations": []string{"TCP 采集试用；UDP 为定期快照；DNS/HTTP/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
 			meta["tcp_state_lost_samples"] = loss.TCPState.Load()
 			meta["tcp_accept_lost_samples"] = loss.TCPAccept.Load()
 			if runtime.GOOS == "linux" {
-				if metrics, err := tcp.sample(); err != nil {
+				if metrics, err := udp.sample("Udp", udpRateFields, "", ""); err != nil {
+					logger.Debug("读取 UDP 计数失败", "error", err)
+				} else {
+					meta["udp_metrics"] = metrics
+				}
+				if metrics, err := tcp.sample("Tcp", tcpRateFields, "CurrEstab", "established_sockets"); err != nil {
 					logger.Debug("读取 TCP 计数失败", "error", err)
 				} else {
 					meta["tcp_metrics"] = metrics

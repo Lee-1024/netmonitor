@@ -16,12 +16,21 @@ var tcpRateFields = map[string]string{
 	"EstabResets":  "established_resets_per_second",
 }
 
-func readTCPMetrics(reader io.Reader) (map[string]uint64, error) {
+var udpRateFields = map[string]string{
+	"InDatagrams":  "received_per_second",
+	"OutDatagrams": "sent_per_second",
+	"InErrors":     "receive_errors_per_second",
+	"NoPorts":      "no_port_per_second",
+	"RcvbufErrors": "receive_buffer_errors_per_second",
+	"SndbufErrors": "send_buffer_errors_per_second",
+}
+
+func readProtocolCounters(reader io.Reader, protocol string, rateFields map[string]string, gauge string) (map[string]uint64, error) {
 	scanner := bufio.NewScanner(reader)
 	var header []string
 	for scanner.Scan() {
 		fields := strings.Fields(scanner.Text())
-		if len(fields) == 0 || fields[0] != "Tcp:" {
+		if len(fields) == 0 || fields[0] != protocol+":" {
 			continue
 		}
 		if header == nil {
@@ -29,16 +38,16 @@ func readTCPMetrics(reader io.Reader) (map[string]uint64, error) {
 			continue
 		}
 		if len(fields) != len(header) {
-			return nil, fmt.Errorf("TCP 计数列数与标题不一致")
+			return nil, fmt.Errorf("%s 计数列数与标题不一致", protocol)
 		}
 		metrics := make(map[string]uint64)
 		for index, field := range header {
-			if _, ok := tcpRateFields[field]; !ok && field != "CurrEstab" {
+			if _, ok := rateFields[field]; !ok && field != gauge {
 				continue
 			}
 			value, err := strconv.ParseUint(fields[index], 10, 64)
 			if err != nil {
-				return nil, fmt.Errorf("解析 TCP 计数 %s: %w", field, err)
+				return nil, fmt.Errorf("解析 %s 计数 %s: %w", protocol, field, err)
 			}
 			metrics[field] = value
 		}
@@ -47,31 +56,31 @@ func readTCPMetrics(reader io.Reader) (map[string]uint64, error) {
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}
-	return nil, fmt.Errorf("缺少 TCP 计数")
+	return nil, fmt.Errorf("缺少 %s 计数", protocol)
 }
 
-type tcpSampler struct {
+type protocolSampler struct {
 	previous map[string]uint64
 	at       time.Time
 }
 
-func (sampler *tcpSampler) sample() (map[string]float64, error) {
+func (sampler *protocolSampler) sample(protocol string, rateFields map[string]string, gauge, gaugeName string) (map[string]float64, error) {
 	file, err := os.Open("/proc/net/snmp")
 	if err != nil {
 		return nil, err
 	}
 	defer file.Close()
-	current, err := readTCPMetrics(file)
+	current, err := readProtocolCounters(file, protocol, rateFields, gauge)
 	if err != nil {
 		return nil, err
 	}
 	now := time.Now()
 	result := make(map[string]float64)
-	if count, ok := current["CurrEstab"]; ok {
-		result["established_sockets"] = float64(count)
+	if count, ok := current[gauge]; ok {
+		result[gaugeName] = float64(count)
 	}
 	seconds := now.Sub(sampler.at).Seconds()
-	for field, rate := range tcpRateFields {
+	for field, rate := range rateFields {
 		previous, sampled := sampler.previous[field]
 		count, available := current[field]
 		if sampled && available && count >= previous && seconds > 0 {
