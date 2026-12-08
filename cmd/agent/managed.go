@@ -55,7 +55,7 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 		ticker := time.NewTicker(30 * time.Second)
 		defer ticker.Stop()
 		var interfaces interfaceSampler
-		var tcp, udp protocolSampler
+		var tcp, udp, udp6 protocolSampler
 		for {
 			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "limitations": []string{"TCP 采集试用；UDP 为定期快照；DNS/HTTP/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
 			meta["tcp_state_lost_samples"] = loss.TCPState.Load()
@@ -64,6 +64,11 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 				meta["udp_snapshot"] = status
 			}
 			if runtime.GOOS == "linux" {
+				if metrics, err := udp6.sampleUDP6(); err == nil {
+					meta["udp6_metrics"] = metrics
+				} else if !errors.Is(err, os.ErrNotExist) {
+					logger.Debug("读取 IPv6 UDP 计数失败", "error", err)
+				}
 				if metrics, err := udp.sample("Udp", udpRateFields, "", ""); err != nil {
 					logger.Debug("读取 UDP 计数失败", "error", err)
 				} else {

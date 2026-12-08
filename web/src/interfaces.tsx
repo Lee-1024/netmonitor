@@ -37,6 +37,7 @@ export function Interfaces({hosts}: {hosts: Host[]}) {
   return <>{([
     ['TCP 质量', 'tcp_metrics', tcpColumns],
     ['UDP 质量（IPv4）', 'udp_metrics', udpColumns],
+    ['UDP 质量（IPv6）', 'udp6_metrics', udpColumns],
   ] as const).map(([title, key, fields]) => <section className="panel" aria-label={title} key={key}>
     <div className="panel-head"><h2>{title}</h2></div>
     <p className="network-note">统计范围为 Agent 所在的网络命名空间。错误指标可能重叠。</p>
@@ -44,7 +45,7 @@ export function Interfaces({hosts}: {hosts: Host[]}) {
       <div className="table-wrap"><table>
         <thead><tr><th>主机</th><th>状态</th>{fields.map(([key, label]) => <th key={key}>{label}</th>)}</tr></thead>
         <tbody>{hosts.map(host => {
-          const capabilities = host.capabilities as Partial<Record<'tcp_metrics' | 'udp_metrics', Host>> | undefined;
+          const capabilities = host.capabilities as Partial<Record<'tcp_metrics' | 'udp_metrics' | 'udp6_metrics', Host>> | undefined;
           return <tr key={String(host.host_id)}>
             <td>{String(host.host_id)}</td><td>{String(host.status ?? '—')}</td>
             {fields.map(([field]) => {

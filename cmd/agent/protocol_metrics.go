@@ -74,7 +74,54 @@ func (sampler *protocolSampler) sample(protocol string, rateFields map[string]st
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now()
+	return sampler.rates(current, time.Now(), rateFields, gauge, gaugeName), nil
+}
+
+// IPv6 的 SNMP 计数按字段逐行记录，与 IPv4 使用独立采样基线。
+func (sampler *protocolSampler) sampleUDP6() (map[string]float64, error) {
+	file, err := os.Open("/proc/net/snmp6")
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	current, err := readUDP6Counters(file)
+	if err != nil {
+		return nil, err
+	}
+	return sampler.rates(current, time.Now(), udpRateFields, "", ""), nil
+}
+
+func readUDP6Counters(reader io.Reader) (map[string]uint64, error) {
+	current := make(map[string]uint64)
+	scanner := bufio.NewScanner(reader)
+	for scanner.Scan() {
+		fields := strings.Fields(scanner.Text())
+		if len(fields) == 0 {
+			continue
+		}
+		field, ok := strings.CutPrefix(fields[0], "Udp6")
+		if _, known := udpRateFields[field]; !ok || !known {
+			continue
+		}
+		if len(fields) != 2 {
+			return nil, fmt.Errorf("IPv6 UDP 计数 %s 格式无效", field)
+		}
+		value, err := strconv.ParseUint(fields[1], 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("解析 IPv6 UDP 计数 %s: %w", field, err)
+		}
+		current[field] = value
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	if len(current) == 0 {
+		return nil, fmt.Errorf("缺少 IPv6 UDP 计数")
+	}
+	return current, nil
+}
+
+func (sampler *protocolSampler) rates(current map[string]uint64, now time.Time, rateFields map[string]string, gauge, gaugeName string) map[string]float64 {
 	result := make(map[string]float64)
 	if count, ok := current[gauge]; ok {
 		result[gaugeName] = float64(count)
@@ -88,5 +135,5 @@ func (sampler *protocolSampler) sample(protocol string, rateFields map[string]st
 		}
 	}
 	sampler.previous, sampler.at = current, now
-	return result, nil
+	return result
 }
