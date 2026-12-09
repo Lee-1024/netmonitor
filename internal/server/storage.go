@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -100,19 +101,44 @@ func (p *Platform) insertExternal(ctx context.Context, host string, events []eve
 		event eventInput
 	}
 	records := make([]record, 0, len(events))
-	// 首次接收时间和序号先持久化。ClickHouse 写入失败后重试沿用原分区与排序键。
+	// 同批允许重复 ID。固定锁定顺序，避免并发重试交叉锁定同一组事件。
+	byID := make(map[string]eventInput, len(events))
+	ids := make([]string, 0, len(events))
 	for _, event := range events {
-		item := record{event: event}
-		var delivered bool
-		err := p.db.QueryRowContext(ctx, `INSERT INTO event_identity(host_id,id,received_at)
- VALUES($1,$2,clock_timestamp()) ON CONFLICT(host_id,id) DO UPDATE SET id=excluded.id
- RETURNING seq,received_at,delivered`, host, event.ID).Scan(&item.seq, &item.at, &delivered)
-		if err != nil {
-			return fmt.Errorf("分配事件标识: %w", err)
+		if _, exists := byID[event.ID]; !exists {
+			byID[event.ID] = event
+			ids = append(ids, event.ID)
 		}
+	}
+	sort.Strings(ids)
+	// 一次往返为整批分配或读取标识。重试沿用首次时间及 ClickHouse 排序键。
+	rows, err := p.db.QueryContext(ctx, `INSERT INTO event_identity(host_id,id,received_at)
+ SELECT $1, input.id, statement_timestamp() FROM unnest($2::text[]) AS input(id) ORDER BY input.id
+ ON CONFLICT(host_id,id) DO UPDATE SET id=excluded.id
+ RETURNING id,seq,received_at,delivered`, host, ids)
+	if err != nil {
+		return fmt.Errorf("批量分配事件标识: %w", err)
+	}
+	defer rows.Close()
+	resolved := 0
+	for rows.Next() {
+		var item record
+		var id string
+		var delivered bool
+		if err := rows.Scan(&id, &item.seq, &item.at, &delivered); err != nil {
+			return fmt.Errorf("读取事件标识: %w", err)
+		}
+		resolved++
 		if !delivered {
+			item.event = byID[id]
 			records = append(records, item)
 		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("批量分配事件标识: %w", err)
+	}
+	if resolved != len(ids) {
+		return fmt.Errorf("批量分配事件标识: 预期 %d 条，返回 %d 条", len(ids), resolved)
 	}
 	if len(records) == 0 {
 		return nil
@@ -140,10 +166,10 @@ func (p *Platform) insertExternal(ctx context.Context, host string, events []eve
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	ids := make([]int64, 0, len(records))
+	sequences := make([]int64, 0, len(records))
 	for _, item := range records {
-		ids = append(ids, item.seq)
+		sequences = append(sequences, item.seq)
 	}
-	_, err = p.db.ExecContext(ctx, "UPDATE event_identity SET delivered=TRUE WHERE seq=ANY($1)", ids)
+	_, err = p.db.ExecContext(ctx, "UPDATE event_identity SET delivered=TRUE WHERE seq=ANY($1)", sequences)
 	return err
 }
