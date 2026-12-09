@@ -14,6 +14,21 @@ function processLabel(value: unknown): string {
 // 只展示事件实际携带的端点和进程证据，兼容字段缺失的历史记录。
 export function eventColumns(row: Fields): Fields {
   const payload = fields(row.payload);
+  if (row.kind === 'dns_packet') {
+    const names = Array.isArray(payload.questions)
+      ? payload.questions.map(question => fields(question).name).filter(name => typeof name === 'string').join('、')
+      : '';
+    const answers = Array.isArray(payload.answers)
+      ? payload.answers.map(answer => fields(answer).value).filter(value => typeof value === 'string').join('、')
+      : '';
+    const direction = payload.response === true ? '应答' : payload.response === false ? '查询' : 'DNS';
+    return {
+      dns_source: payload.source,
+      dns_destination: payload.destination,
+      dns_transaction: typeof payload.id === 'number' ? String(payload.id) : undefined,
+      dns_detail: [direction, names, answers, payload.response === true && typeof payload.rcode === 'number' ? `RCODE ${payload.rcode}` : ''].filter(Boolean).join(' · '),
+    };
+  }
   const actors = [];
   const initiator = processLabel(payload.initiator);
   const receiver = processLabel(payload.receiver);
