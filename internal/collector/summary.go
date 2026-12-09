@@ -1,7 +1,10 @@
 package collector
 
+import "time"
+
 // ConnectionSummary 是观测窗口摘要，不以缺失 established 推断连接失败。
 type ConnectionSummary struct {
+	DNSCandidates      []DNSEvidence `json:"dns_candidates,omitempty"`
 	Kind               string        `json:"kind"`
 	SocketToken        string        `json:"socket_token"`
 	Protocol           string        `json:"protocol"`
@@ -22,6 +25,7 @@ type summaryEntry struct {
 	started, established bool
 }
 type summaryCache struct {
+	dns     *DNSCache
 	entries map[string]*summaryEntry
 	limit   int
 	evicted uint64
@@ -52,6 +56,9 @@ func (c *summaryCache) Apply(e TCPStateEvent) *ConnectionSummary {
 		}
 		entry = &summaryEntry{s: ConnectionSummary{Kind: "connection_summary", SocketToken: e.SocketToken, Protocol: "tcp", FirstNS: e.KernelNS, Partial: !start, Outcome: "establishment_not_observed"}, started: start}
 		c.entries[e.SocketToken] = entry
+		if start && c.dns != nil {
+			entry.s.DNSCandidates = c.dns.Candidates(e.Local, e.Remote, time.Now())
+		}
 	}
 	entry.last = e.KernelNS
 	entry.s.LastNS = e.KernelNS

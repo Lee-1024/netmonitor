@@ -29,6 +29,8 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 	var dnsActive atomic.Bool
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
+	dnsCache := collector.NewDNSCache()
+	ctx = collector.WithDNSCache(ctx, dnsCache)
 	dnsDone := make(chan struct{})
 	go func() {
 		defer close(dnsDone)
@@ -40,6 +42,7 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 			dnsActive.Store(true)
 			logger.Info("UDP DNS 采集已启动")
 		}, func(event collector.DNSPacket) error {
+			dnsCache.Observe(event)
 			err := client.Emit(event)
 			if errors.Is(err, pipeline.ErrCapacity) {
 				dropped.Add(1)

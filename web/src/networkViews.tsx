@@ -106,11 +106,12 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
         {!items.length ? <p className="network-note">暂无匹配记录。</p> :
           <div className="table-wrap"><table>
             <thead><tr><th>主机</th><th>本地端点</th>
-              {mode === 'udp' && <th>已关联对端</th>}{mode === 'connections' && <><th>对端</th><th>方向</th></>}
+              {mode === 'udp' && <th>已关联对端</th>}{mode === 'connections' && <><th>对端</th><th>DNS 候选域名</th><th>方向</th></>}
               <th>进程</th><th>接收时间</th></tr></thead>
             <tbody>{items.map(({id, host_id, payload, received_at}) => <tr key={host_id + ':' + id}>
               <td>{host_id}</td><td>{show(payload.local)}</td>
               {mode === 'udp' && <td>{payload.state === 'connected' ? show(payload.remote) : '—'}</td>}{mode === 'connections' && <><td>{show(payload.remote)}</td>
+                <td>{Array.isArray(payload.dns_candidates) ? payload.dns_candidates.map(candidate => candidate?.domain).filter(name => typeof name === 'string').join('、') || '—' : '—'}</td>
                 <td>{payload.initiator ? '出站' : payload.receiver ? '入站' : '未识别'}</td></>}
               <td>{[actor(payload.initiator), actor(payload.receiver),
                 ...(Array.isArray(payload.owners) ? payload.owners.map(actor) : [])].filter(Boolean).join(' / ') || '—'}</td>
