@@ -93,13 +93,28 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	params := r.URL.Query()
+	domain := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(params.Get("dns_domain")), "."))
+	dnsPhase := params.Get("dns_phase")
+	kind := params.Get("kind")
+	if len(domain) > 253 || (dnsPhase != "" && dnsPhase != "query" && dnsPhase != "response") {
+		writeJSON(w, 400, map[string]string{"error": "DNS 域名或报文类型无效"})
+		return
+	}
+	if domain != "" || dnsPhase != "" {
+		if kind != "" && kind != "dns_packet" {
+			writeJSON(w, 400, map[string]string{"error": "DNS 筛选须用于 DNS 事件"})
+			return
+		}
+		kind = "dns_packet"
+	}
 	direction, process := params.Get("direction"), strings.TrimSpace(params.Get("process"))
 	if len(process) > 64 || (direction != "" && direction != "in" && direction != "out" && direction != "unknown") {
 		writeJSON(w, 400, map[string]string{"error": "进程或方向筛选无效"})
 		return
 	}
 	items, next, err := p.queryEvents(r.Context(), bounds, map[string]string{
-		"host_id": params.Get("host_id"), "kind": params.Get("kind"), "state": params.Get("state"),
+		"host_id": params.Get("host_id"), "kind": kind, "state": params.Get("state"),
+		"dns_domain": domain, "dns_phase": dnsPhase,
 		"direction": direction, "process": process,
 	}, ports, before, q, limit)
 	if err != nil {

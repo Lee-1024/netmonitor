@@ -122,6 +122,26 @@ func (p *Platform) queryEvents(ctx context.Context, bounds [2]time.Time, filters
 		query += " AND seq<?"
 		args = append(args, before)
 	}
+	if domain := filters["dns_domain"]; domain != "" {
+		if p.analytics != nil {
+			query += " AND arrayExists(question -> lower(replaceRegexpOne(JSONExtractString(question, 'name'), '[.]$', '')) = ?, JSONExtractArrayRaw(payload, 'questions'))"
+		} else {
+			query += " AND EXISTS (SELECT 1 FROM json_each(payload, '$.questions') AS question WHERE lower(rtrim(json_extract(question.value, '$.name'), '.')) = ?)"
+		}
+		args = append(args, domain)
+	}
+	if phase := filters["dns_phase"]; phase != "" {
+		expected := "false"
+		if phase == "response" {
+			expected = "true"
+		}
+		if p.analytics != nil {
+			query += " AND JSONExtractRaw(payload, 'response') = ?"
+		} else {
+			query += " AND json_type(payload, '$.response') = ?"
+		}
+		args = append(args, expected)
+	}
 	if q != "" {
 		if p.analytics != nil {
 			query += " AND position(payload,?)>0"
