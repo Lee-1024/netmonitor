@@ -106,3 +106,15 @@ textarea{font:13px/1.6 Consolas,monospace;padding:12px;border:1px solid #ccd8e1;
 .trend-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: 10px; margin: 10px 0; }
 .trend-row meter { width: 100%; }
 nav { flex-wrap: wrap; }
+
+.event-filters { display: grid; gap: 16px; padding: 24px; }
+.event-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px 16px;
+}
+.event-filter-grid input, .event-filter-grid select { width: 100%; }
+.event-filter-dns { padding-top: 16px; border-top: 1px solid #edf0f3; }
+.event-filter-actions { display: flex; justify-content: flex-end; }
+.event-filter-actions button { background: #156b5e; color: #fff; border-color: #156b5e; }
+.event-filter-actions button:hover { background: #10594e; }
