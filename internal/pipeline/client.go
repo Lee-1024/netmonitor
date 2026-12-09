@@ -29,13 +29,14 @@ type Options struct {
 	AllowInsecure                                           bool
 }
 type Client struct {
-	opts   Options
-	token  string
-	http   *http.Client
-	mu     sync.Mutex
-	closed bool
-	logger *slog.Logger
-	unlock func() error
+	queuedBytes int64
+	opts        Options
+	token       string
+	http        *http.Client
+	mu          sync.Mutex
+	closed      bool
+	logger      *slog.Logger
+	unlock      func() error
 }
 
 func New(o Options, l *slog.Logger) (*Client, error) {
@@ -86,6 +87,23 @@ func New(o Options, l *slog.Logger) (*Client, error) {
 		l = slog.Default()
 	}
 	c := &Client{opts: o, token: t, logger: l, unlock: unlock}
+	// 启动时清点旧队列。此后入队和确认删除都在锁内更新容量。
+	entries, err := os.ReadDir(o.SpoolDir)
+	if err != nil {
+		_ = unlock()
+		return nil, err
+	}
+	for _, entry := range entries {
+		if entry.Name() == ".lock" {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			_ = unlock()
+			return nil, err
+		}
+		c.queuedBytes += info.Size()
+	}
 	c.http = &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}
 	return c, nil
 }
@@ -128,22 +146,7 @@ func (c *Client) Emit(v any) error {
 	if len(b) > 1<<20 {
 		return errors.New("event exceeds upload limit")
 	}
-	entries, e := os.ReadDir(c.opts.SpoolDir)
-	if e != nil {
-		return e
-	}
-	var total int64
-	for _, x := range entries {
-		if x.Name() == ".lock" {
-			continue
-		}
-		s, e := x.Info()
-		if e != nil {
-			return e
-		}
-		total += s.Size()
-	}
-	if total+int64(len(b)) > c.opts.MaxSpoolBytes {
+	if c.queuedBytes+int64(len(b)) > c.opts.MaxSpoolBytes {
 		return fmt.Errorf("%w: limit=%d", ErrCapacity, c.opts.MaxSpoolBytes)
 	}
 	// 先同步临时文件，再原子重命名，确认接收之前不删除数据。
@@ -169,6 +172,7 @@ func (c *Client) Emit(v any) error {
 	if e = os.Rename(name, filepath.Join(c.opts.SpoolDir, fmt.Sprintf("%020d-%s.json", time.Now().UnixNano(), hex.EncodeToString(id[:])))); e != nil {
 		return e
 	}
+	c.queuedBytes += int64(len(b))
 	return c.syncDir()
 }
 
@@ -267,6 +271,7 @@ func (c *Client) send(ctx context.Context) error {
 			Events []json.RawMessage `json:"events"`
 		}
 		size := 32
+		fileSizes := make([]int64, 0, min(len(es), 100))
 		for _, path := range es[:min(len(es), 100)] {
 			data, err := os.ReadFile(path)
 			if err != nil {
@@ -283,6 +288,7 @@ func (c *Client) send(ctx context.Context) error {
 			}
 			size += len(queued.Events[0]) + 1
 			batch.Events = append(batch.Events, queued.Events[0])
+			fileSizes = append(fileSizes, int64(len(data)))
 		}
 		body, err := json.Marshal(batch)
 		if err != nil {
@@ -297,10 +303,11 @@ func (c *Client) send(ctx context.Context) error {
 			c.mu.Unlock()
 			return errors.New("client closed")
 		}
-		for _, path := range es[:count] {
+		for i, path := range es[:count] {
 			if err = os.Remove(path); err != nil {
 				break
 			}
+			c.queuedBytes -= fileSizes[i]
 		}
 		syncErr := c.syncDir()
 		c.mu.Unlock()
