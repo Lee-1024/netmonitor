@@ -26,8 +26,31 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 	defer client.Close()
 	var dropped atomic.Uint64
 	var udpSnapshot atomic.Pointer[udpSnapshotStatus]
+	var dnsActive atomic.Bool
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
+	dnsDone := make(chan struct{})
+	go func() {
+		defer close(dnsDone)
+		defer dnsActive.Store(false)
+		if runtime.GOOS != "linux" {
+			return
+		}
+		err := collector.WatchDNS(ctx, func() {
+			dnsActive.Store(true)
+			logger.Info("UDP DNS 采集已启动")
+		}, func(event collector.DNSPacket) error {
+			err := client.Emit(event)
+			if errors.Is(err, pipeline.ErrCapacity) {
+				dropped.Add(1)
+				return nil
+			}
+			return err
+		})
+		if err != nil && ctx.Err() == nil {
+			logger.Warn("UDP DNS 采集停止", "error", err)
+		}
+	}()
 	loss := &collector.LossCounters{}
 	ctx = collector.WithLossCounters(ctx, loss)
 	results := make(chan error, 4)
@@ -57,7 +80,7 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 		var interfaces interfaceSampler
 		var tcp, udp, udp6 protocolSampler
 		for {
-			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "limitations": []string{"TCP 采集试用；UDP 为定期快照；DNS/HTTP/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
+			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "dns_capture_active": dnsActive.Load(), "limitations": []string{"UDP 为定期快照；DNS 支持 UDP 53，HTTP/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
 			meta["tcp_state_lost_samples"] = loss.TCPState.Load()
 			meta["tcp_accept_lost_samples"] = loss.TCPAccept.Load()
 			if status := udpSnapshot.Load(); status != nil {
@@ -114,6 +137,7 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 	}()
 	first := <-results
 	cancel()
+	<-dnsDone
 	for i := 0; i < 3; i++ {
 		err := <-results
 		if first == nil && !errors.Is(err, context.Canceled) {
