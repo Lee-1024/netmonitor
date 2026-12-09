@@ -3,7 +3,8 @@ import {useEffect, useState} from 'react';
 type Row = Record<string, unknown>;
 type Event = {id: string; host_id: string; received_at: string; payload: Row};
 type TrendCount = {key: string; count: number};
-type TrendData = {hours: TrendCount[]; peers: TrendCount[]; window_hours: number};
+type CommunicationPair = {host_id: string; local: string; remote: string; count: number};
+type TrendData = {hours: TrendCount[]; peers: TrendCount[]; pairs?: CommunicationPair[]; window_hours: number};
 type EventData = {items: Event[]; next_cursor: string};
 type Mode = 'connections' | 'services' | 'trends' | 'udp';
 type Props = {
@@ -124,7 +125,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
   </section>;
 }
 
-function Trends({hours, peers, window_hours}: TrendData) {
+function Trends({hours, peers, pairs = [], window_hours}: TrendData) {
   const max = Math.max(1, ...hours.map(bucket => bucket.count));
   const total = hours.reduce((sum, bucket) => sum + bucket.count, 0);
   return <div className="network-note">
@@ -138,5 +139,16 @@ function Trends({hours, peers, window_hours}: TrendData) {
         {peers.map(({key, count}) => <li key={key}>{key} · {count} 条</li>)}
       </ol></section>
     </div>}
+    {pairs.length > 0 && <section>
+      <h2>通信关系排行</h2>
+      <p>按主机和两端地址（含端口）统计，最多显示 20 组。</p>
+      <div className="table-wrap"><table>
+        <thead><tr><th>主机</th><th>本地端点</th><th>对端</th><th>连接摘要数</th></tr></thead>
+        <tbody>{pairs.map(pair => <tr key={JSON.stringify([pair.host_id, pair.local, pair.remote])}>
+          <td>{pair.host_id}</td><td>{pair.local}</td><td>{pair.remote}</td>
+          <td>{pair.count.toLocaleString('zh-CN')}</td>
+        </tr>)}</tbody>
+      </table></div>
+    </section>}
   </div>;
 }

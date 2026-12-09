@@ -29,12 +29,12 @@ func TestConnectionTrendWindow(t *testing.T) {
 		{"other", "other", -time.Minute},
 	} {
 		if _, err := p.db.Exec(`INSERT INTO events(id,host_id,kind,received_at,payload) VALUES(?,?,?,?,?)`,
-			row.id, row.host, "connection_summary", now.Add(row.offset).Format(time.RFC3339Nano), `{"remote":"127.0.0.1:8080"}`); err != nil {
+			row.id, row.host, "connection_summary", now.Add(row.offset).Format(time.RFC3339Nano), `{"local":"127.0.0.1:1234","remote":"127.0.0.1:8080"}`); err != nil {
 			t.Fatal(err)
 		}
 	}
-	buckets, peers, err := p.queryConnectionTrends(context.Background(), "host", now, time.Hour)
-	if err != nil || len(buckets) != 1 || buckets[0].Count != 2 || len(peers) != 1 || peers[0].Count != 2 {
-		t.Fatalf("时间边界或主机范围错误: %+v %+v %v", buckets, peers, err)
+	result, err := p.queryConnectionTrends(context.Background(), "host", now, time.Hour)
+	if err != nil || len(result.Hours) != 1 || result.Hours[0].Count != 2 || len(result.Peers) != 1 || result.Peers[0].Count != 2 || len(result.Pairs) != 1 || result.Pairs[0].Count != 2 || result.Pairs[0].Host != "host" {
+		t.Fatalf("时间边界或主机范围错误: %+v %v", result, err)
 	}
 }
