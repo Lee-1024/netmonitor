@@ -66,7 +66,7 @@ func (s *networkSession) state(e *TCPStateEvent) {
 		return
 	}
 	if e.KernelNS-a.KernelNS <= uint64(3600)*1_000_000_000 && e.Local == a.Local && e.Remote == a.Remote && e.Initiator == nil {
-		e.Receiver = &TCPInitiator{PID: a.PID, TID: a.TID, UID: a.UID, Comm: a.Comm, ObservedNS: a.KernelNS}
+		e.Receiver = &TCPInitiator{ProcessKey: a.ProcessKey, PID: a.PID, TID: a.TID, UID: a.UID, Comm: a.Comm, ObservedNS: a.KernelNS}
 		e.OwnerStatus = "receiver_observed"
 	}
 	if e.NewState == "close" || e.KernelNS-a.KernelNS > uint64(3600)*1_000_000_000 {

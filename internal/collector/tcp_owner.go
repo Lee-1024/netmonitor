@@ -3,6 +3,7 @@ package collector
 // TCPInitiator 是发起 SYN_SENT 时观测到的执行主体，不代表当前唯一 socket 持有者。
 // 进程可能退出或传递 FD；这些字段是事件发生时的证据，不用于访问当前 /proc/PID。
 type TCPInitiator struct {
+	ProcessKey string `json:"process_key,omitempty"`
 	PID        uint32 `json:"pid"`
 	TID        uint32 `json:"tid"`
 	UID        uint32 `json:"uid"`

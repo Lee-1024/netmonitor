@@ -10,6 +10,7 @@ import (
 // TCPAcceptEvent 表示 TCP 内核接收函数返回了新 socket，早于 syscall 安装 FD。
 // 不保证随后 accept 系统调用一定成功，也不将 PID 当作永久进程身份。
 type TCPAcceptEvent struct {
+	ProcessKey  string `json:"process_key,omitempty"`
 	SocketToken string `json:"socket_token,omitempty"`
 	Kind        string `json:"kind"`
 	KernelNS    uint64 `json:"kernel_ns"`

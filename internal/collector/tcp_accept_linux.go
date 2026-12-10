@@ -101,6 +101,7 @@ func WatchTCPAccepts(ctx context.Context, logger *slog.Logger, emit func(TCPAcce
 		id := binary.NativeEndian.Uint64(raw[8:])
 		e := TCPAcceptEvent{Kind: "tcp_accept", KernelNS: binary.NativeEndian.Uint64(raw), PID: uint32(id >> 32), TID: uint32(id), UID: uint32(binary.NativeEndian.Uint64(raw[16:])), Comm: string(bytes.TrimRight(raw[24:40], "\x00")), Protocol: "tcp", Local: local, Remote: remote, Status: "socket_accepted"}
 		e.SocketToken = token
+		e.ProcessKey = lookupProcessKey(ctx, e.PID, e.KernelNS)
 		if err = emit(e); err != nil {
 			return err
 		}

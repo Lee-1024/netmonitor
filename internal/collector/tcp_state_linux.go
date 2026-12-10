@@ -15,6 +15,7 @@ import (
 	"github.com/cilium/ebpf/rlimit"
 	"log/slog"
 	"os"
+	"runtime"
 )
 
 // WatchTCPStates 动态读取 tracepoint 格式，并在内核过滤非 TCP 事件。
@@ -126,6 +127,9 @@ func WatchTCPStates(ctx context.Context, logger *slog.Logger, emit func(TCPState
 		if event.OldState == "close" && event.NewState == "syn_sent" {
 			id := binary.NativeEndian.Uint64(sample[8:16])
 			event.Initiator = &TCPInitiator{PID: uint32(id >> 32), TID: uint32(id), UID: uint32(binary.NativeEndian.Uint64(sample[16:24])), Comm: string(bytes.TrimRight(sample[24:40], "\x00"))}
+		}
+		if event.Initiator != nil && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64") {
+			event.Initiator.ProcessKey = lookupProcessKey(ctx, event.Initiator.PID, event.KernelNS)
 		}
 		event.Bytes = decodeTCPBytes(record.RawSample[:24])
 		owners.Apply(&event)

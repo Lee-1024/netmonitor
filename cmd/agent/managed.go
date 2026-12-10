@@ -31,6 +31,9 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 	defer cancel()
 	dnsCache := collector.NewDNSCache()
 	ctx = collector.WithDNSCache(ctx, dnsCache)
+	if runtime.GOOS == "linux" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64") {
+		ctx = collector.WithProcessIdentity(ctx, os.DirFS("/proc"), opts.HostID)
+	}
 	loss := &collector.LossCounters{}
 	ctx = collector.WithLossCounters(ctx, loss)
 	dnsDone := make(chan struct{})
