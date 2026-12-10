@@ -108,6 +108,14 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 		kind = "dns_packet"
 	}
 	direction, process := params.Get("direction"), strings.TrimSpace(params.Get("process"))
+	udpDirection := params.Get("udp_direction")
+	if udpDirection != "" {
+		if (udpDirection != "in" && udpDirection != "out") || (kind != "" && kind != "udp_flow") {
+			writeJSON(w, 400, map[string]string{"error": "UDP 方向筛选无效"})
+			return
+		}
+		kind = "udp_flow"
+	}
 	if len(process) > 64 || (direction != "" && direction != "in" && direction != "out" && direction != "unknown") {
 		writeJSON(w, 400, map[string]string{"error": "进程或方向筛选无效"})
 		return
@@ -116,6 +124,7 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 		"host_id": params.Get("host_id"), "kind": kind, "state": params.Get("state"),
 		"dns_domain": domain, "dns_phase": dnsPhase,
 		"direction": direction, "process": process,
+		"udp_direction": udpDirection,
 	}, ports, before, q, limit)
 	if err != nil {
 		p.failure(w, err)

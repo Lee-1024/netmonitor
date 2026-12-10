@@ -82,11 +82,17 @@ func (p *Platform) queryEvents(ctx context.Context, bounds [2]time.Time, filters
 	// 端点以冒号和完整端口结尾，IPv4 和带方括号的 IPv6 使用同一规则。
 	for _, side := range []string{"local", "remote"} {
 		if suffix := ports[side]; suffix != "" {
+			outbound, inbound := "source", "destination"
+			if side == "remote" {
+				outbound, inbound = inbound, outbound
+			}
+			field := "CASE WHEN kind = 'udp_flow' THEN CASE json_type(payload, '$.outgoing') WHEN 'true' THEN json_extract(payload, '$." + outbound + "') WHEN 'false' THEN json_extract(payload, '$." + inbound + "') END ELSE json_extract(payload, '$." + side + "') END"
 			if p.analytics != nil {
-				query += " AND endsWith(JSONExtractString(payload, '" + side + "'), ?)"
+				field = "CASE WHEN kind = 'udp_flow' THEN CASE JSONExtractRaw(payload, 'outgoing') WHEN 'true' THEN JSONExtractString(payload, '" + outbound + "') WHEN 'false' THEN JSONExtractString(payload, '" + inbound + "') ELSE '' END ELSE JSONExtractString(payload, '" + side + "') END"
+				query += " AND endsWith(" + field + ", ?)"
 				args = append(args, suffix)
 			} else {
-				query += " AND substr(json_extract(payload, '$." + side + "'), ?) = ?"
+				query += " AND substr(" + field + ", ?) = ?"
 				args = append(args, -len(suffix), suffix)
 			}
 		}
@@ -110,6 +116,18 @@ func (p *Platform) queryEvents(ctx context.Context, bounds [2]time.Time, filters
 		"in":      " AND NOT (" + initiator + ") AND (" + receiver + ")",
 		"unknown": " AND NOT (" + initiator + ") AND NOT (" + receiver + ")",
 	}[filters["direction"]]
+	if direction := filters["udp_direction"]; direction != "" {
+		value := "true"
+		if direction == "in" {
+			value = "false"
+		}
+		if p.analytics != nil {
+			query += " AND JSONExtractRaw(payload, 'outgoing') = ?"
+		} else {
+			query += " AND json_type(payload, '$.outgoing') = ?"
+		}
+		args = append(args, value)
+	}
 	if process := filters["process"]; process != "" {
 		if p.analytics != nil {
 			query += " AND (JSONExtractString(payload,'initiator','comm') = ? OR JSONExtractString(payload,'receiver','comm') = ? OR JSONExtractRaw(payload,'initiator','pid') = ? OR JSONExtractRaw(payload,'receiver','pid') = ?)"
