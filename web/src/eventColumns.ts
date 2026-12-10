@@ -14,6 +14,13 @@ function processLabel(value: unknown): string {
 // 只展示事件实际携带的端点和进程证据，兼容字段缺失的历史记录。
 export function eventColumns(row: Fields): Fields {
   const payload = fields(row.payload);
+  if (row.kind === 'udp_flow') {
+    return {
+      local_endpoint: payload.outgoing === true ? payload.source : payload.destination,
+      remote_endpoint: payload.outgoing === true ? payload.destination : payload.source,
+      associated_process: undefined,
+    };
+  }
   if (row.kind === 'dns_packet') {
     const names = Array.isArray(payload.questions)
       ? payload.questions.map(question => fields(question).name).filter(name => typeof name === 'string').join('、')
