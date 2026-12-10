@@ -128,6 +128,14 @@ func (p *Platform) queryEvents(ctx context.Context, bounds [2]time.Time, filters
 		}
 		args = append(args, value)
 	}
+	if key := filters["process_key"]; key != "" {
+		if p.analytics != nil {
+			query += " AND (JSONExtractString(payload,'initiator','process_key') = ? OR JSONExtractString(payload,'receiver','process_key') = ? OR JSONExtractString(payload,'process_key') = ?)"
+		} else {
+			query += " AND (json_extract(payload,'$.initiator.process_key') = ? OR json_extract(payload,'$.receiver.process_key') = ? OR json_extract(payload,'$.process_key') = ?)"
+		}
+		args = append(args, key, key, key)
+	}
 	if process := filters["process"]; process != "" {
 		if p.analytics != nil {
 			query += " AND (JSONExtractString(payload,'initiator','comm') = ? OR JSONExtractString(payload,'receiver','comm') = ? OR JSONExtractRaw(payload,'initiator','pid') = ? OR JSONExtractRaw(payload,'receiver','pid') = ?)"

@@ -108,6 +108,11 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 		kind = "dns_packet"
 	}
 	direction, process := params.Get("direction"), strings.TrimSpace(params.Get("process"))
+	processKey := strings.ToLower(strings.TrimSpace(params.Get("process_key")))
+	if processKey != "" && (len(processKey) != 64 || strings.Trim(processKey, "0123456789abcdef") != "") {
+		writeJSON(w, 400, map[string]string{"error": "进程标识须为 64 位十六进制字符串"})
+		return
+	}
 	udpDirection := params.Get("udp_direction")
 	if udpDirection != "" {
 		if (udpDirection != "in" && udpDirection != "out") || (kind != "" && kind != "udp_flow") {
@@ -124,6 +129,7 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 		"host_id": params.Get("host_id"), "kind": kind, "state": params.Get("state"),
 		"dns_domain": domain, "dns_phase": dnsPhase,
 		"direction": direction, "process": process,
+		"process_key":   processKey,
 		"udp_direction": udpDirection,
 	}, ports, before, q, limit)
 	if err != nil {

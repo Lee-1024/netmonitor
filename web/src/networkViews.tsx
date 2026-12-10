@@ -42,6 +42,12 @@ function LatestUDP({hosts, host}: {hosts: Row[]; host: string}) {
   </div>;
 }
 
+function actorKey(value: unknown): string | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const key = (value as Row).process_key;
+  return typeof key === 'string' && /^[a-f0-9]{64}$/i.test(key) ? key : undefined;
+}
+
 function actor(value: unknown) {
   if (!value || typeof value !== 'object') return '';
   const {comm, pid} = value as Row;
@@ -52,6 +58,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
   const [host, setHost] = useState('');
   const [windowHours, setWindowHours] = useState('24');
   const [process, setProcess] = useState('');
+  const processKey = /^[a-f0-9]{64}$/i.test(process.trim()) ? process.trim() : '';
   const [direction, setDirection] = useState('');
   const [cursor, setCursor] = useState('');
   const [data, setData] = useState<EventData | TrendData>();
@@ -64,7 +71,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
     const params = new URLSearchParams({
       kind: mode === 'udp' ? 'udp_snapshot' : mode === 'services' ? 'tcp_snapshot' : 'connection_summary',
       host_id: host, limit: mode === 'connections' ? '100' : '500', before: cursor,
-      process, direction,
+      process: processKey ? '' : process.trim(), process_key: processKey, direction,
     });
     if (mode === 'services') params.set('state', 'listen');
     const path = mode === 'trends' ? 'connection-trends?' + new URLSearchParams({host_id: host, window_hours: windowHours}) : 'events?' + params;
@@ -86,7 +93,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
         {hosts.map(item => <option key={show(item.host_id)}>{show(item.host_id)}</option>)}
       </select></label>
       {mode === 'trends' && <label>时间范围<select value={windowHours} onChange={e => setWindowHours(e.target.value)}><option value="1">最近 1 小时</option><option value="6">最近 6 小时</option><option value="24">最近 24 小时</option></select></label>}{mode === 'connections' && <>
-        <label>进程名或 PID<input type="search" maxLength={64} value={process} onChange={e => {
+        <label>进程名、PID 或进程标识<input type="search" maxLength={64} value={process} onChange={e => {
           setProcess(e.target.value); setCursor('');
         }}/></label>
         <label>方向<select value={direction} onChange={e => {setDirection(e.target.value); setCursor('');}}>
@@ -115,8 +122,18 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
                 <td>{payload.initiator ? '出站' : payload.receiver ? '入站' : '未识别'}</td>
                 <td>{show((payload.tcp_bytes as {sent?: number} | undefined)?.sent)}</td>
                 <td>{show((payload.tcp_bytes as {received?: number} | undefined)?.received)}</td></>}
-              <td>{[actor(payload.initiator), actor(payload.receiver),
-                ...(Array.isArray(payload.owners) ? payload.owners.map(actor) : [])].filter(Boolean).join(' / ') || '—'}</td>
+              <td>{(() => {
+                const values = [payload.initiator, payload.receiver, ...(Array.isArray(payload.owners) ? payload.owners : [])]
+                  .map(value => ({name: actor(value), key: actorKey(value)}))
+                  .filter(value => value.name);
+                if (!values.length) return '—';
+                return values.map(({name, key}, index) => <span key={index}>
+                  {index > 0 && ' / '}
+                  {mode === 'connections' && key
+                    ? <button className="small" title={key} onClick={() => {setProcess(key); setCursor('');}}>{name}</button>
+                    : name}
+                </span>);
+              })()}</td>
               <td>{time(received_at)}</td>
             </tr>)}</tbody>
           </table></div>}
