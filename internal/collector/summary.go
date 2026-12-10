@@ -4,6 +4,7 @@ import "time"
 
 // ConnectionSummary 是观测窗口摘要，不以缺失 established 推断连接失败。
 type ConnectionSummary struct {
+	Bytes              *TCPBytes     `json:"tcp_bytes,omitempty"`
 	DNSCandidates      []DNSEvidence `json:"dns_candidates,omitempty"`
 	Kind               string        `json:"kind"`
 	SocketToken        string        `json:"socket_token"`
@@ -84,6 +85,7 @@ func (c *summaryCache) Apply(e TCPStateEvent) *ConnectionSummary {
 		return nil
 	}
 	entry.s.ObservedDurationNS = e.KernelNS - entry.s.FirstNS
+	entry.s.Bytes = e.Bytes
 	delete(c.entries, e.SocketToken)
 	result := entry.s
 	return &result
