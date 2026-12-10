@@ -94,7 +94,17 @@ func (p *Platform) bind(query string) string {
 	return out.String()
 }
 
-func (p *Platform) insertExternal(ctx context.Context, host string, events []eventInput) error {
+func (p *Platform) insertExternal(ctx context.Context, host string, events []eventInput) (resultErr error) {
+	started := time.Now()
+	stage := "postgres_identity"
+	stageStarted := started
+	defer func() {
+		if resultErr != nil || time.Since(started) >= 2*time.Second {
+			p.logger.Warn("事件入库失败或耗时较长", "host_id", host, "events", len(events),
+				"stage", stage, "stage_ms", time.Since(stageStarted).Milliseconds(),
+				"total_ms", time.Since(started).Milliseconds(), "error", resultErr)
+		}
+	}()
 	type record struct {
 		seq   int64
 		at    time.Time
@@ -143,23 +153,25 @@ func (p *Platform) insertExternal(ctx context.Context, host string, events []eve
 	if len(records) == 0 {
 		return nil
 	}
+	stage, stageStarted = "clickhouse_write", time.Now()
+	writeCtx := ctx
 	if p.opts.ClickHouseWriteSeconds > 0 {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, time.Duration(p.opts.ClickHouseWriteSeconds)*time.Second)
+		writeCtx, cancel = context.WithTimeout(ctx, time.Duration(p.opts.ClickHouseWriteSeconds)*time.Second)
 		defer cancel()
 	}
-	tx, err := p.analytics.BeginTx(ctx, nil)
+	tx, err := p.analytics.BeginTx(writeCtx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	stmt, err := tx.PrepareContext(ctx, "INSERT INTO netmonitor_events (seq,id,host_id,kind,received_at,payload) ")
+	stmt, err := tx.PrepareContext(writeCtx, "INSERT INTO netmonitor_events (seq,id,host_id,kind,received_at,payload) ")
 	if err != nil {
 		return err
 	}
 	defer stmt.Close()
 	for _, item := range records {
-		if _, err = stmt.ExecContext(ctx, item.seq, item.event.ID, host, item.event.Kind, item.at.UTC(), string(item.event.Payload)); err != nil {
+		if _, err = stmt.ExecContext(writeCtx, item.seq, item.event.ID, host, item.event.Kind, item.at.UTC(), string(item.event.Payload)); err != nil {
 			return err
 		}
 	}
@@ -170,6 +182,7 @@ func (p *Platform) insertExternal(ctx context.Context, host string, events []eve
 	for _, item := range records {
 		sequences = append(sequences, item.seq)
 	}
+	stage, stageStarted = "postgres_ack", time.Now()
 	_, err = p.db.ExecContext(ctx, "UPDATE event_identity SET delivered=TRUE WHERE seq=ANY($1)", sequences)
 	return err
 }

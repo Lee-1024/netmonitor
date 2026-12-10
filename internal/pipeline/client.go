@@ -104,7 +104,7 @@ func New(o Options, l *slog.Logger) (*Client, error) {
 		}
 		c.queuedBytes += info.Size()
 	}
-	c.http = &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}
+	c.http = &http.Client{Timeout: 45 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}
 	return c, nil
 }
 func (c *Client) Close() error {
