@@ -39,6 +39,7 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 	}
 	ready()
 	flows := newUDPFlows(4096)
+	loss, _ := ctx.Value(lossCountersKey{}).(*LossCounters)
 	nextFlush := time.Now().Add(10 * time.Second)
 	buffer := make([]byte, 65575)
 	poll := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
@@ -71,7 +72,9 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 			continue
 		}
 		if packet, ok := decodeUDPPacket(buffer[:n]); ok {
-			flows.add(packet, int(link.Ifindex), link.Pkttype == unix.PACKET_OUTGOING, time.Now().UTC())
+			if !flows.add(packet, int(link.Ifindex), link.Pkttype == unix.PACKET_OUTGOING, time.Now().UTC()) && loss != nil {
+				loss.UDPFlowOverflow.Add(1)
+			}
 		}
 		if event, ok := decodeDNSPacket(buffer[:n]); ok {
 			if err := emit(event); err != nil {

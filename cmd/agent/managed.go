@@ -31,6 +31,8 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 	defer cancel()
 	dnsCache := collector.NewDNSCache()
 	ctx = collector.WithDNSCache(ctx, dnsCache)
+	loss := &collector.LossCounters{}
+	ctx = collector.WithLossCounters(ctx, loss)
 	dnsDone := make(chan struct{})
 	go func() {
 		defer close(dnsDone)
@@ -61,8 +63,6 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 			logger.Warn("UDP DNS 采集停止", "error", err)
 		}
 	}()
-	loss := &collector.LossCounters{}
-	ctx = collector.WithLossCounters(ctx, loss)
 	results := make(chan error, 4)
 	go func() { results <- client.Run(ctx) }()
 	go func() {
@@ -92,6 +92,7 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 		for {
 			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "dns_capture_active": dnsActive.Load(), "limitations": []string{"UDP 含套接字快照和观察到的通信；DNS 支持 UDP 53，HTTP/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
 			meta["tcp_state_lost_samples"] = loss.TCPState.Load()
+			meta["udp_flow_overflow_datagrams"] = loss.UDPFlowOverflow.Load()
 			meta["tcp_accept_lost_samples"] = loss.TCPAccept.Load()
 			if status := udpSnapshot.Load(); status != nil {
 				meta["udp_snapshot"] = status

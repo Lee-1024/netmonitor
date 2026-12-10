@@ -48,12 +48,12 @@ func newUDPFlows(limit int) *udpFlows {
 	return &udpFlows{flows: make(map[udpFlowKey]*UDPFlow), limit: limit}
 }
 
-func (f *udpFlows) add(packet udpPacket, ifindex int, outgoing bool, at time.Time) {
+func (f *udpFlows) add(packet udpPacket, ifindex int, outgoing bool, at time.Time) bool {
 	key := udpFlowKey{packet.source, packet.destination, ifindex, outgoing}
 	flow := f.flows[key]
 	if flow == nil {
 		if len(f.flows) >= f.limit {
-			return
+			return false
 		}
 		flow = &UDPFlow{Kind: "udp_flow", Source: packet.source.String(), Destination: packet.destination.String(),
 			InterfaceIndex: ifindex, Outgoing: outgoing, FirstAt: at}
@@ -62,6 +62,7 @@ func (f *udpFlows) add(packet udpPacket, ifindex int, outgoing bool, at time.Tim
 	flow.LastAt = at
 	flow.Datagrams++
 	flow.PayloadBytes += uint64(len(packet.payload))
+	return true
 }
 
 func (f *udpFlows) flush(emit func(UDPFlow) error) error {
