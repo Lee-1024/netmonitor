@@ -118,3 +118,17 @@ nav { flex-wrap: wrap; }
 .event-filter-actions { display: flex; justify-content: flex-end; }
 .event-filter-actions button { background: #156b5e; color: #fff; border-color: #156b5e; }
 .event-filter-actions button:hover { background: #10594e; }
+
+.event-table-wrap { max-height: min(65vh, 640px); overflow-y: auto; }
+.event-results { table-layout: fixed; white-space: normal; }
+.event-results th, .event-results td {
+  padding: 12px clamp(4px, 1vw, 16px);
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.event-results th { position: sticky; top: 0; z-index: 1; }
+.event-results th:nth-child(1) { width: 16%; }
+.event-results th:nth-child(2) { width: 26%; }
+.event-results th:nth-child(4) { width: 17%; }
+.event-results th:nth-child(5) { width: 14%; }
+.event-results button { max-width: 100%; padding-inline: 4px; overflow-wrap: anywhere; }
