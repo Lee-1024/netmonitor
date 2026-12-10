@@ -15,10 +15,13 @@ function processLabel(value: unknown): string {
 export function eventColumns(row: Fields): Fields {
   const payload = fields(row.payload);
   if (row.kind === 'udp_flow') {
+    const direction = payload.outgoing === true ? '发送' : payload.outgoing === false ? '接收' : '—';
     return {
-      local_endpoint: payload.outgoing === true ? payload.source : payload.destination,
-      remote_endpoint: payload.outgoing === true ? payload.destination : payload.source,
-      associated_process: undefined,
+      local_endpoint: payload.outgoing === true ? payload.source : payload.outgoing === false ? payload.destination : undefined,
+      remote_endpoint: payload.outgoing === true ? payload.destination : payload.outgoing === false ? payload.source : undefined,
+      udp_direction: direction,
+      udp_datagrams: typeof payload.datagrams === 'number' ? payload.datagrams.toLocaleString('zh-CN') : undefined,
+      udp_bytes: typeof payload.payload_bytes === 'number' ? payload.payload_bytes.toLocaleString('zh-CN') : undefined,
     };
   }
   if (row.kind === 'dns_packet') {
