@@ -3,7 +3,7 @@ import {eventColumns} from './eventColumns';
 type EventRow = Record<string, unknown>;
 
 export function EventTable({rows, onInspect}: {rows: EventRow[]; onInspect: (row: EventRow) => void}) {
-  return <div className="event-table-wrap" role="region" aria-label="事件检索结果" tabIndex={0}>
+  return <div className="event-table-wrap" role="region" aria-label="事件检索结果">
     <table className="event-results">
       <thead><tr><th scope="col">主机 / 类型</th><th scope="col">通信端点</th><th scope="col">摘要</th><th scope="col">接收时间</th><th scope="col">详情</th></tr></thead>
       <tbody>{rows.map(row => {

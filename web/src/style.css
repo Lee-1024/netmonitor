@@ -119,7 +119,7 @@ nav { flex-wrap: wrap; }
 .event-filter-actions button { background: #156b5e; color: #fff; border-color: #156b5e; }
 .event-filter-actions button:hover { background: #10594e; }
 
-.event-table-wrap { max-height: min(65vh, 640px); overflow-y: auto; }
+.event-panel { overflow: visible; }
 .event-results { table-layout: fixed; white-space: normal; }
 .event-results th, .event-results td {
   padding: 12px clamp(4px, 1vw, 16px);
