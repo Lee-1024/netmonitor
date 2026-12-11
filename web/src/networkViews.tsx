@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import {Pagination} from './Pagination';
 
 type Row = Record<string, unknown>;
 type Event = {id: string; host_id: string; received_at: string; payload: Row};
@@ -60,7 +61,12 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
   const [process, setProcess] = useState('');
   const processKey = /^[a-f0-9]{64}$/i.test(process.trim()) ? process.trim() : '';
   const [direction, setDirection] = useState('');
-  const [cursor, setCursor] = useState('');
+  const [pagesSeen, setPagesSeen] = useState(['']);
+  const cursor = pagesSeen.at(-1) ?? '';
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [range, setRange] = useState({from: '', to: ''});
+  const [rangeError, setRangeError] = useState('');
   const [data, setData] = useState<EventData | TrendData>();
   const [error, setError] = useState('');
   useEffect(() => {
@@ -70,7 +76,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
     setError('');
     const params = new URLSearchParams({
       kind: mode === 'udp' ? 'udp_snapshot' : mode === 'services' ? 'tcp_snapshot' : 'connection_summary',
-      host_id: host, limit: mode === 'connections' ? '100' : '500', before: cursor,
+      host_id: host, limit: mode === 'connections' ? '100' : '500', before: cursor, ...range,
       process: processKey ? '' : process.trim(), process_key: processKey, direction,
     });
     if (mode === 'services') params.set('state', 'listen');
@@ -83,25 +89,45 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
     return () => controller.abort();
     // credential 变化时重新加载，request 闭包随父页面渲染重建。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, host, process, direction, cursor, revision, credential, windowHours]);
+  }, [mode, host, process, direction, cursor, revision, credential, windowHours, range]);
 
   const items = data && 'items' in data ? data.items : [];
   return <section className="panel">
     <div className="filters">
-      <label>主机<select value={host} onChange={e => {setHost(e.target.value); setCursor('');}}>
+      <label>主机<select value={host} onChange={e => {setHost(e.target.value); setPagesSeen(['']);}}>
         <option value="">全部主机</option>
         {hosts.map(item => <option key={show(item.host_id)}>{show(item.host_id)}</option>)}
       </select></label>
       {mode === 'trends' && <label>时间范围<select value={windowHours} onChange={e => setWindowHours(e.target.value)}><option value="1">最近 1 小时</option><option value="6">最近 6 小时</option><option value="24">最近 24 小时</option></select></label>}{mode === 'connections' && <>
         <label>进程名、PID 或进程标识<input type="search" maxLength={64} value={process} onChange={e => {
-          setProcess(e.target.value); setCursor('');
+          setProcess(e.target.value); setPagesSeen(['']);
         }}/></label>
-        <label>方向<select value={direction} onChange={e => {setDirection(e.target.value); setCursor('');}}>
+        <label>方向<select value={direction} onChange={e => {setDirection(e.target.value); setPagesSeen(['']);}}>
           <option value="">全部方向</option><option value="out">出站</option>
           <option value="in">入站</option><option value="unknown">未识别</option>
         </select></label>
       </>}
     </div>
+    {mode === 'connections' && <form className="event-filters" onSubmit={event => {
+      event.preventDefault();
+      const start = from ? new Date(from) : null;
+      const end = to ? new Date(to) : null;
+      if ((start && !Number.isFinite(start.getTime())) ||
+          (end && !Number.isFinite(end.getTime())) || (start && end && start >= end)) {
+        setRangeError('请输入有效的时间范围，结束时间须晚于开始时间。');
+        return;
+      }
+      setRangeError('');
+      setPagesSeen(['']);
+      setRange({from: start?.toISOString() ?? '', to: end?.toISOString() ?? ''});
+    }}>
+      <div className="event-filter-grid">
+        <label>接收时间起（本地）<input type="datetime-local" value={from} onChange={event => setFrom(event.target.value)}/></label>
+        <label>接收时间止（不含）<input type="datetime-local" value={to} onChange={event => setTo(event.target.value)}/></label>
+      </div>
+      {rangeError && <p role="alert">{rangeError}</p>}
+      <div className="event-filter-actions"><button>应用时间范围</button></div>
+    </form>}
     {mode === 'udp' && credential && <LatestUDP hosts={hosts} host={host}/>}
     {error ? <p className="network-note" role="alert">{error}</p> :
       !credential ? <p className="network-note">请先配置管理凭据。</p> :
@@ -130,17 +156,17 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
                 return values.map(({name, key}, index) => <span key={index}>
                   {index > 0 && ' / '}
                   {mode === 'connections' && key
-                    ? <button className="small" title={key} onClick={() => {setProcess(key); setCursor('');}}>{name}</button>
+                    ? <button className="small" title={key} onClick={() => {setProcess(key); setPagesSeen(['']);}}>{name}</button>
                     : name}
                 </span>);
               })()}</td>
               <td>{time(received_at)}</td>
             </tr>)}</tbody>
           </table></div>}
-        <div className="pagination">
-          <button disabled={!cursor} onClick={() => setCursor('')}>回到最新</button>
-          <button disabled={!data.next_cursor} onClick={() => setCursor(data.next_cursor)}>更早的记录</button>
-        </div>
+        <Pagination page={pagesSeen.length} next={data.next_cursor}
+          onFirst={() => setPagesSeen([''])}
+          onPrevious={() => setPagesSeen(current => current.slice(0, -1))}
+          onNext={() => setPagesSeen(current => [...current, data.next_cursor])}/>
       </>}
   </section>;
 }
