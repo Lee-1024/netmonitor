@@ -93,7 +93,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
 
   const items = data && 'items' in data ? data.items : [];
   return <section className="panel">
-    <div className="filters">
+    <div className="filters network-filters">
       <label>主机<select value={host} onChange={e => {setHost(e.target.value); setPagesSeen(['']);}}>
         <option value="">全部主机</option>
         {hosts.map(item => <option key={show(item.host_id)}>{show(item.host_id)}</option>)}
@@ -108,7 +108,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
         </select></label>
       </>}
     </div>
-    {mode === 'connections' && <form className="event-filters" onSubmit={event => {
+    {mode === 'connections' && <form className="event-filters connection-time-filters" onSubmit={event => {
       event.preventDefault();
       const start = from ? new Date(from) : null;
       const end = to ? new Date(to) : null;
@@ -124,9 +124,9 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
       <div className="event-filter-grid">
         <label>接收时间起（本地）<input type="datetime-local" value={from} onChange={event => setFrom(event.target.value)}/></label>
         <label>接收时间止（不含）<input type="datetime-local" value={to} onChange={event => setTo(event.target.value)}/></label>
+        <div className="event-filter-actions"><button>应用时间范围</button></div>
       </div>
       {rangeError && <p role="alert">{rangeError}</p>}
-      <div className="event-filter-actions"><button>应用时间范围</button></div>
     </form>}
     {mode === 'udp' && credential && <LatestUDP hosts={hosts} host={host}/>}
     {error ? <p className="network-note" role="alert">{error}</p> :
