@@ -65,8 +65,12 @@ func (f *udpFlows) add(packet udpPacket, ifindex int, outgoing bool, at time.Tim
 	return true
 }
 
-func (f *udpFlows) flush(emit func(UDPFlow) error) error {
+// flushExpired 结束空闲流，并分段上报持续活跃的流。
+func (f *udpFlows) flushExpired(now time.Time, emit func(UDPFlow) error) error {
 	for key, flow := range f.flows {
+		if now.Sub(flow.LastAt) < 10*time.Second && now.Sub(flow.FirstAt) < 30*time.Second {
+			continue
+		}
 		if err := emit(*flow); err != nil {
 			return err
 		}
