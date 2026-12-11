@@ -93,7 +93,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
 
   const items = data && 'items' in data ? data.items : [];
   return <section className="panel">
-    <div className="network-toolbar">
+    <div className={mode === 'connections' ? 'network-toolbar connection-toolbar' : 'network-toolbar'}>
     <div className="filters network-filters">
       <label className="field-select">主机<select value={host} onChange={e => {setHost(e.target.value); setPagesSeen(['']);}}>
         <option value="">全部主机</option>

@@ -217,24 +217,19 @@ th, td { padding: 12px 16px; }
 .network-toolbar .event-filter-grid {
   display: contents;
 }
-.network-toolbar .connection-time-filters {
+.connection-toolbar {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 230px)) max-content;
-  align-items: end;
-  gap: 12px;
-  flex: 0 1 610px;
-  max-width: 100%;
-  padding: 0;
+  grid-template-columns: repeat(2, minmax(0, 230px)) minmax(0, 144px);
 }
+.connection-toolbar .connection-time-filters { display: contents; }
+.connection-toolbar .event-filter-actions { justify-content: flex-start; }
+.connection-toolbar [role="alert"] { grid-column: 1 / -1; }
 @media (max-width: 600px) {
-  .network-toolbar .connection-time-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  .connection-toolbar { grid-template-columns: repeat(2, minmax(0, 230px)); }
+  .connection-toolbar .field-time:first-child { grid-column: 1; }
 }
 @media (max-width: 400px) {
-  .network-toolbar .connection-time-filters {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  .connection-toolbar { grid-template-columns: minmax(0, 280px); }
 }
 .compact-event-filters .event-filter-actions,
 .network-toolbar .event-filter-actions { padding: 0; border: 0; }
