@@ -55,6 +55,7 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 			}
 			return err
 		}, func(event collector.UDPFlow) error {
+			addUDPOwnerEvidence(&event, udpSnapshot.Load())
 			err := client.Emit(event)
 			if errors.Is(err, pipeline.ErrCapacity) {
 				dropped.Add(1)

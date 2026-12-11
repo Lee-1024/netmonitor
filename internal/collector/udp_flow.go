@@ -22,15 +22,17 @@ var udpFilter = []bpf.Instruction{
 }
 
 type UDPFlow struct {
-	Kind           string    `json:"kind"`
-	Source         string    `json:"source"`
-	Destination    string    `json:"destination"`
-	InterfaceIndex int       `json:"interface_index"`
-	Outgoing       bool      `json:"outgoing"`
-	FirstAt        time.Time `json:"first_at"`
-	LastAt         time.Time `json:"last_at"`
-	Datagrams      uint64    `json:"datagrams"`
-	PayloadBytes   uint64    `json:"payload_bytes"`
+	OwnerCandidates []TCPOwner `json:"owner_candidates,omitempty"`
+	OwnerSampledAt  *time.Time `json:"owner_sampled_at,omitempty"`
+	Kind            string     `json:"kind"`
+	Source          string     `json:"source"`
+	Destination     string     `json:"destination"`
+	InterfaceIndex  int        `json:"interface_index"`
+	Outgoing        bool       `json:"outgoing"`
+	FirstAt         time.Time  `json:"first_at"`
+	LastAt          time.Time  `json:"last_at"`
+	Datagrams       uint64     `json:"datagrams"`
+	PayloadBytes    uint64     `json:"payload_bytes"`
 }
 
 type udpFlowKey struct {

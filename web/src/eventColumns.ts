@@ -20,6 +20,9 @@ export function eventColumns(row: Fields): Fields {
       local_endpoint: payload.outgoing === true ? payload.source : payload.outgoing === false ? payload.destination : undefined,
       remote_endpoint: payload.outgoing === true ? payload.destination : payload.outgoing === false ? payload.source : undefined,
       udp_direction: direction,
+      udp_owners: Array.isArray(payload.owner_candidates)
+        ? payload.owner_candidates.map(processLabel).filter(Boolean).join('、')
+        : undefined,
       udp_datagrams: typeof payload.datagrams === 'number' ? payload.datagrams.toLocaleString('zh-CN') : undefined,
       udp_bytes: typeof payload.payload_bytes === 'number' ? payload.payload_bytes.toLocaleString('zh-CN') : undefined,
     };

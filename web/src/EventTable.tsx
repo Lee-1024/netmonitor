@@ -21,6 +21,7 @@ export function EventTable({rows, onInspect}: {rows: EventRow[]; onInspect: (row
           </> : udp ? <>
             <div>{String(fields.udp_direction ?? '—')}</div>
             <div>{String(fields.udp_datagrams ?? '—')} 个数据报 · {String(fields.udp_bytes ?? '—')} B 载荷</div>
+            {typeof fields.udp_owners === 'string' && fields.udp_owners && <div>快照候选进程 {fields.udp_owners}</div>}
           </> : String(fields.associated_process ?? '—')}</td>
           <td>{time && Number.isFinite(time.getTime()) ? <><div>{time.toLocaleDateString('zh-CN')}</div><div>{time.toLocaleTimeString('zh-CN')}</div></> : '—'}</td>
           <td><button className="small" onClick={() => onInspect(row)}>查看 JSON</button></td>
