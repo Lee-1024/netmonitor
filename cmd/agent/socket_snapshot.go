@@ -41,7 +41,7 @@ func uploadSocketSnapshots(ctx context.Context, logger *slog.Logger, client *pip
 	if len(rows) == 0 || ctx.Err() != nil {
 		return status
 	}
-	if _, err := collector.AttachTCPOwners("/proc", rows); err != nil {
+	if _, err := collector.AttachSocketOwners(ctx, "/proc", rows); err != nil {
 		logger.Debug("快照进程归属不完整", "error", err)
 	}
 	// 心跳携带有界的最新快照，历史事件仍通过持久队列上报。

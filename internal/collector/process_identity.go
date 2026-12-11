@@ -32,20 +32,30 @@ func lookupProcessKey(ctx context.Context, pid uint32, eventNS uint64) string {
 	}
 	id := strconv.FormatUint(uint64(pid), 10)
 	stat, err := fs.ReadFile(lookup.root, id+"/stat")
-	if err != nil || !strings.HasPrefix(string(stat), id+" (") {
+	if err != nil {
 		return ""
 	}
-	// comm 可以包含空格及右括号。右括号之后从 stat 的第 3 字段开始。
-	end := strings.LastIndexByte(string(stat), ')')
-	fields := strings.Fields(string(stat)[end+1:])
-	if end < 0 || len(fields) <= 19 {
-		return ""
-	}
-	ticks, err := strconv.ParseUint(fields[19], 10, 64)
-	// amd64/arm64 procfs 使用 100 Hz。保守拒绝同一滴答或更新的进程。
-	// 系统休眠使 boottime 超前于事件的 monotonic 时钟，可能使身份缺失。
-	if err != nil || ticks >= eventNS/10_000_000 {
+	_, ticks, valid := parseProcessStat(string(stat), id)
+	if !valid || ticks >= eventNS/10_000_000 {
 		return ""
 	}
 	return (identity.Process{HostID: lookup.host, BootID: lookup.boot, PID: pid, StartTicks: ticks}).Key()
+}
+
+func parseProcessStat(stat, id string) (string, uint64, bool) {
+	prefix := id + " ("
+	if !strings.HasPrefix(stat, prefix) {
+		return "", 0, false
+	}
+	// comm 可以包含空格及右括号。右括号之后从 stat 的第 3 字段开始。
+	end := strings.LastIndexByte(stat, ')')
+	if end < len(prefix) {
+		return "", 0, false
+	}
+	fields := strings.Fields(stat[end+1:])
+	if len(fields) <= 19 {
+		return "", 0, false
+	}
+	ticks, err := strconv.ParseUint(fields[19], 10, 64)
+	return stat[len(prefix):end], ticks, err == nil
 }

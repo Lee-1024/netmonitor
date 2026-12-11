@@ -25,8 +25,9 @@ type TCPConnection struct {
 
 // TCPOwner 仅表示扫描时持有该 socket 的进程；共享 socket 可对应多个进程。
 type TCPOwner struct {
-	PID  int    `json:"pid"`
-	Comm string `json:"comm"`
+	ProcessKey string `json:"process_key,omitempty"`
+	PID        int    `json:"pid"`
+	Comm       string `json:"comm"`
 }
 
 // ReadTCPSnapshot 解析 proc 网络表；任何畸形行显式报错，避免静默丢弃记录。
