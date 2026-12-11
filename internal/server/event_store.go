@@ -130,11 +130,19 @@ func (p *Platform) queryEvents(ctx context.Context, bounds [2]time.Time, filters
 	}
 	if key := filters["process_key"]; key != "" {
 		if p.analytics != nil {
-			query += " AND (JSONExtractString(payload,'initiator','process_key') = ? OR JSONExtractString(payload,'receiver','process_key') = ? OR JSONExtractString(payload,'process_key') = ?)"
+			query += " AND (JSONExtractString(payload,'initiator','process_key') = ? OR JSONExtractString(payload,'receiver','process_key') = ? OR JSONExtractString(payload,'process_key') = ?"
 		} else {
-			query += " AND (json_extract(payload,'$.initiator.process_key') = ? OR json_extract(payload,'$.receiver.process_key') = ? OR json_extract(payload,'$.process_key') = ?)"
+			query += " AND (json_extract(payload,'$.initiator.process_key') = ? OR json_extract(payload,'$.receiver.process_key') = ? OR json_extract(payload,'$.process_key') = ?"
 		}
-		args = append(args, key, key, key)
+		for _, field := range []string{"owners", "owner_candidates"} {
+			if p.analytics != nil {
+				query += " OR arrayExists(owner -> JSONExtractString(owner, 'process_key') = ?, JSONExtractArrayRaw(payload, '" + field + "'))"
+			} else {
+				query += " OR EXISTS (SELECT 1 FROM json_each(payload, '$." + field + "') AS owner WHERE owner.type = 'object' AND json_extract(owner.value, '$.process_key') = ?)"
+			}
+		}
+		query += ")"
+		args = append(args, key, key, key, key, key)
 	}
 	if process := filters["process"]; process != "" {
 		if p.analytics != nil {
