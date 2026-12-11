@@ -32,8 +32,8 @@ function AccountForm({label, submit, login = false}: {label: string; submit: (da
     }
   }
   return <form className={login ? 'login-form' : 'filters'} onSubmit={handle} aria-busy={busy}>
-    <label>用户名<input name="username" autoComplete="username" required maxLength={64}/></label>
-    <label>密码<input name="password" type="password" autoComplete={login ? 'current-password' : 'new-password'} required maxLength={256}/></label>
+    <label className="field-select">用户名<input name="username" autoComplete="username" required maxLength={64}/></label>
+    <label className="field-text">密码<input name="password" type="password" autoComplete={login ? 'current-password' : 'new-password'} required maxLength={256}/></label>
     {error && <p className="account-error" role="alert">{error}</p>}
     <button disabled={busy}>{busy ? (login ? '登录中…' : '保存中…') : label}</button>
   </form>;

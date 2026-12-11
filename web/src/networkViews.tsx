@@ -94,15 +94,15 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
   const items = data && 'items' in data ? data.items : [];
   return <section className="panel">
     <div className="filters network-filters">
-      <label>主机<select value={host} onChange={e => {setHost(e.target.value); setPagesSeen(['']);}}>
+      <label className="field-select">主机<select value={host} onChange={e => {setHost(e.target.value); setPagesSeen(['']);}}>
         <option value="">全部主机</option>
         {hosts.map(item => <option key={show(item.host_id)}>{show(item.host_id)}</option>)}
       </select></label>
-      {mode === 'trends' && <label>时间范围<select value={windowHours} onChange={e => setWindowHours(e.target.value)}><option value="1">最近 1 小时</option><option value="6">最近 6 小时</option><option value="24">最近 24 小时</option></select></label>}{mode === 'connections' && <>
-        <label>进程名、PID 或进程标识<input type="search" maxLength={64} value={process} onChange={e => {
+      {mode === 'trends' && <label className="field-compact">时间范围<select value={windowHours} onChange={e => setWindowHours(e.target.value)}><option value="1">最近 1 小时</option><option value="6">最近 6 小时</option><option value="24">最近 24 小时</option></select></label>}{mode === 'connections' && <>
+        <label className="field-text">进程名、PID 或进程标识<input type="search" maxLength={64} value={process} onChange={e => {
           setProcess(e.target.value); setPagesSeen(['']);
         }}/></label>
-        <label>方向<select value={direction} onChange={e => {setDirection(e.target.value); setPagesSeen(['']);}}>
+        <label className="field-compact">方向<select value={direction} onChange={e => {setDirection(e.target.value); setPagesSeen(['']);}}>
           <option value="">全部方向</option><option value="out">出站</option>
           <option value="in">入站</option><option value="unknown">未识别</option>
         </select></label>
@@ -122,8 +122,8 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
       setRange({from: start?.toISOString() ?? '', to: end?.toISOString() ?? ''});
     }}>
       <div className="event-filter-grid">
-        <label>接收时间起（本地）<input type="datetime-local" value={from} onChange={event => setFrom(event.target.value)}/></label>
-        <label>接收时间止（不含）<input type="datetime-local" value={to} onChange={event => setTo(event.target.value)}/></label>
+        <label className="field-time">接收时间起（本地）<input type="datetime-local" value={from} onChange={event => setFrom(event.target.value)}/></label>
+        <label className="field-time">接收时间止（不含）<input type="datetime-local" value={to} onChange={event => setTo(event.target.value)}/></label>
         <div className="event-filter-actions"><button>应用时间范围</button></div>
       </div>
       {rangeError && <p role="alert">{rangeError}</p>}
