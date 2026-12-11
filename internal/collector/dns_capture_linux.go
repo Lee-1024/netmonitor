@@ -40,11 +40,24 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 	ready()
 	flows := newUDPFlows(4096)
 	loss, _ := ctx.Value(lossCountersKey{}).(*LossCounters)
+	// PACKET_STATISTICS 的计数在读取后清零，逐次累加到心跳计数。
+	readDrops := func() {
+		if loss == nil {
+			return
+		}
+		stats, err := unix.GetsockoptTpacketStats(fd, unix.SOL_PACKET, unix.PACKET_STATISTICS)
+		if err == nil {
+			loss.UDPSocketDrops.Add(uint64(stats.Drops))
+		}
+		loss.UDPSocketStatsAvailable.Store(err == nil)
+	}
+	readDrops()
 	nextFlush := time.Now().Add(time.Second)
 	buffer := make([]byte, 65575)
 	poll := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
 	for ctx.Err() == nil {
 		if now := time.Now(); !now.Before(nextFlush) {
+			readDrops()
 			if err := flows.flushExpired(now, emitFlow); err != nil {
 				return err
 			}
