@@ -21,10 +21,19 @@ type communicationPair struct {
 }
 
 type connectionTrendData struct {
+	Services    []serviceTrend      `json:"services"`
 	Hours       []trendCount        `json:"hours"`
 	Peers       []trendCount        `json:"peers"`
 	Pairs       []communicationPair `json:"pairs"`
 	WindowHours int                 `json:"window_hours"`
+}
+
+type serviceTrend struct {
+	Host      string `json:"host_id"`
+	Direction string `json:"direction"`
+	Process   string `json:"process"`
+	Endpoint  string `json:"endpoint"`
+	Count     uint64 `json:"count"`
 }
 
 func (p *Platform) connectionTrends(w http.ResponseWriter, r *http.Request) {
@@ -83,6 +92,10 @@ func (p *Platform) queryConnectionTrends(ctx context.Context, host string, now t
 		return result, err
 	}
 	// 按主机分组，避免将不同主机上的回环端点合并。
+	result.Services, err = p.serviceTrends(ctx, db, source, local, peer, args)
+	if err != nil {
+		return result, err
+	}
 	rows, err := db.QueryContext(ctx, "SELECT host_id, "+local+" AS local_endpoint, "+peer+" AS remote_endpoint, count(*) AS total FROM "+source+
 		" AND "+local+" <> '' AND "+peer+" <> '' GROUP BY host_id, local_endpoint, remote_endpoint"+
 		" ORDER BY total DESC, host_id, local_endpoint, remote_endpoint LIMIT 20", args...)
@@ -98,6 +111,38 @@ func (p *Platform) queryConnectionTrends(ctx context.Context, host string, now t
 			return result, err
 		}
 		result.Pairs = append(result.Pairs, pair)
+	}
+	return result, rows.Err()
+}
+
+// 只按已观测的进程角色选择服务端地址，忽略客户端临时端口。
+func (p *Platform) serviceTrends(ctx context.Context, db *sql.DB, source, local, peer string, args []any) ([]serviceTrend, error) {
+	initiator := "coalesce(json_extract(payload,'$.initiator.comm'),'')"
+	receiver := "coalesce(json_extract(payload,'$.receiver.comm'),'')"
+	if p.analytics != nil {
+		initiator = "JSONExtractString(payload,'initiator','comm')"
+		receiver = "JSONExtractString(payload,'receiver','comm')"
+	}
+	query := "SELECT host_id, CASE WHEN " + initiator + " <> '' THEN 'out' ELSE 'in' END AS flow_direction," +
+		" CASE WHEN " + initiator + " <> '' THEN " + initiator + " ELSE " + receiver + " END AS process_name," +
+		" CASE WHEN " + initiator + " <> '' THEN " + peer + " ELSE " + local + " END AS service_endpoint," +
+		" count(*) AS total FROM " + source +
+		" AND ((" + initiator + " <> '' AND " + receiver + " = '' AND " + peer + " <> '') OR (" +
+		receiver + " <> '' AND " + initiator + " = '' AND " + local + " <> ''))" +
+		" GROUP BY host_id, flow_direction, process_name, service_endpoint" +
+		" ORDER BY total DESC, host_id, flow_direction, process_name, service_endpoint LIMIT 20"
+	rows, err := db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []serviceTrend{}
+	for rows.Next() {
+		var entry serviceTrend
+		if err := rows.Scan(&entry.Host, &entry.Direction, &entry.Process, &entry.Endpoint, &entry.Count); err != nil {
+			return nil, err
+		}
+		result = append(result, entry)
 	}
 	return result, rows.Err()
 }
