@@ -1,3 +1,4 @@
+import { Brand } from "./ConsoleLayout";
 import {useEffect, useState, type FormEvent, type ReactNode} from 'react';
 
 async function accountRequest(path: string, body?: object) {
@@ -48,7 +49,7 @@ export function AccountGate({children}: {children: (username?: string, accountCo
   if (!session) return <main className="login-page"><p role={error ? 'alert' : 'status'}>{error || '正在检查登录状态…'}</p></main>;
   if (!session.accounts) return children();
   if (!session.username) return <main className="login-page"><section className="login-card" aria-labelledby="login-title">
-    <div className="brand"><span className="logo" aria-hidden="true">N</span> Netmonitor</div>
+    <Brand/>
     <h1 id="login-title">登录管理平台</h1>
     <AccountForm login label="登录" submit={async data => {
       const user = await accountRequest('login', data);
@@ -80,13 +81,18 @@ export function UsersPage() {
   }
   useEffect(() => { void load().catch(error => setError(error.message)); }, []);
   return <section className="panel">
-    <h2>用户管理</h2>
-    <p>当前创建的账号均具有管理员权限。</p>
+    <div className="panel-head">
+      <div><h2>添加管理员</h2><p>新账号拥有管理权限。</p></div>
+    </div>
     <AccountForm label="添加管理员" submit={async data => {
       await accountRequest('users', data);
       await load();
     }}/>
     {error && <p role="alert">{error}</p>}
-    <ul>{users.map(user => <li key={user}>{user}</li>)}</ul>
+    <div className="panel-head"><h2>现有管理员</h2></div>
+    {users.length ? <div className="table-wrap"><table>
+      <thead><tr><th scope="col">用户名</th></tr></thead>
+      <tbody>{users.map(user => <tr key={user}><td>{user}</td></tr>)}</tbody>
+    </table></div> : !error && <p className="empty">暂无账号记录</p>}
   </section>;
 }
