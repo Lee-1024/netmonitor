@@ -217,28 +217,36 @@ th, td { padding: 12px 16px; }
 .network-toolbar .event-filter-grid {
   display: contents;
 }
-.panel:has(> .connection-toolbar) { container-type: inline-size; }
-.connection-toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(max-content, .75fr);
-}
-.connection-toolbar label { width: 100%; }
-.connection-toolbar .connection-time-filters { display: contents; }
-.connection-toolbar .event-filter-actions { justify-content: flex-end; }
-.connection-toolbar [role="alert"] { grid-column: 1 / -1; }
-@container (min-width: 1020px) {
-  .connection-toolbar {
-    grid-template-columns: minmax(120px, 1fr) minmax(165px, 1.5fr) minmax(105px, .8fr)
-      repeat(2, minmax(178px, 1.2fr)) max-content;
-  }
-}
-@container (max-width: 620px) {
-  .connection-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .connection-toolbar .field-time:first-child { grid-column: 1; }
-}
-@container (max-width: 430px) {
-  .connection-toolbar { grid-template-columns: minmax(0, 1fr); }
-}
 .compact-event-filters .event-filter-actions,
 .network-toolbar .event-filter-actions { padding: 0; border: 0; }
 .network-toolbar [role="alert"] { flex-basis: 100%; margin: 0; }
+
+/* 常用条件保持在首行，高级条件独占可折叠区域。 */
+.compact-event-filters { display: grid; }
+.compact-event-filters .event-filter-grid,
+.connection-toolbar .network-filters,
+.connection-toolbar .event-filter-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 0;
+}
+.connection-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); }
+.compact-event-filters > .event-filter-grid > .field-text, .connection-toolbar .network-filters .field-text { flex: 1 1 220px; }
+.compact-event-filters input, .compact-event-filters select, .connection-toolbar input, .connection-toolbar select { font-weight: 400; }
+.connection-toolbar .connection-time-filters { display: grid; padding: 12px 0 0; }
+.advanced-filters {
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.advanced-filters summary {
+  width: fit-content;
+  padding: 9px 0;
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+.advanced-filters > .event-filter-grid { margin-top: 10px; }
+.advanced-filters input, .advanced-filters select { font-weight: 400; }

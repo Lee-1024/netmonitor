@@ -110,9 +110,19 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
           <option value="">全部方向</option><option value="out">出站</option>
           <option value="in">入站</option><option value="unknown">未识别</option>
         </select></label>
+        <label className="field-select">TCP 建立状态
+        <select value={outcome} onChange={event => {
+          setOutcome(event.target.value);
+          setPagesSeen(['']);
+        }}>
+          <option value="">全部状态</option>
+          <option value="established_observed">已观测到建立</option>
+          <option value="establishment_not_observed">未观测到建立</option>
+        </select>
+      </label>
       </>}
     </div>
-    {mode === 'connections' && <form className="event-filters connection-time-filters" onSubmit={event => {
+    {mode === 'connections' && <details className="advanced-filters connection-advanced"><summary>接收时间范围</summary><form className="event-filters connection-time-filters" onSubmit={event => {
       event.preventDefault();
       const start = from ? new Date(from) : null;
       const end = to ? new Date(to) : null;
@@ -131,20 +141,8 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
         <div className="event-filter-actions"><button>应用时间范围</button></div>
       </div>
       {rangeError && <p role="alert">{rangeError}</p>}
-    </form>}
+    </form></details>}
     </div>
-    {mode === 'connections' && <div className="filters network-filters">
-      <label className="field-select">TCP 建立状态
-        <select value={outcome} onChange={event => {
-          setOutcome(event.target.value);
-          setPagesSeen(['']);
-        }}>
-          <option value="">全部状态</option>
-          <option value="established_observed">已观测到建立</option>
-          <option value="establishment_not_observed">未观测到建立</option>
-        </select>
-      </label>
-    </div>}
     {mode === 'udp' && credential && <LatestUDP hosts={hosts} host={host}/>}
     {error ? <p className="network-note" role="alert">{error}</p> :
       !credential ? <p className="network-note">请先配置管理凭据。</p> :
