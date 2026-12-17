@@ -1,3 +1,5 @@
+import { LocalDateTime } from "./LocalDateTime";
+import { Input, Select } from "antd";
 import {useEffect, useState} from 'react';
 import {Pagination} from './Pagination';
 
@@ -98,27 +100,21 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
   return <section className="panel">
     <div className={mode === 'connections' ? 'network-toolbar connection-toolbar' : 'network-toolbar'}>
     <div className="filters network-filters">
-      <label className="field-select">主机<select value={host} onChange={e => {setHost(e.target.value); setPagesSeen(['']);}}>
-        <option value="">全部主机</option>
-        {hosts.map(item => <option key={show(item.host_id)}>{show(item.host_id)}</option>)}
-      </select></label>
-      {mode === 'trends' && <label className="field-compact">时间范围<select value={windowHours} onChange={e => setWindowHours(e.target.value)}><option value="1">最近 1 小时</option><option value="6">最近 6 小时</option><option value="24">最近 24 小时</option></select></label>}{mode === 'connections' && <>
-        <label className="field-text">进程名、PID 或进程标识<input type="search" maxLength={64} value={process} onChange={e => {
+      <label className="field-select">主机<Select aria-label=">主机" value={host} onChange={value => {setHost(value); setPagesSeen(['']);}}
+ options={[{value: "", label: "全部主机"}, ...hosts.map(item => ({value: show(item.host_id), label: show(item.host_id)}))]}/></label>
+      {mode === 'trends' && <label className="field-compact">时间范围<Select aria-label=">时间范围" value={windowHours} onChange={value => setWindowHours(value)}
+ options={[{value: "1", label: "最近 1 小时"}, {value: "6", label: "最近 6 小时"}, {value: "24", label: "最近 24 小时"}]}/></label>}{mode === 'connections' && <>
+        <label className="field-text">进程名、PID 或进程标识<Input type="search" maxLength={64} value={process} onChange={e => {
           setProcess(e.target.value); setPagesSeen(['']);
         }}/></label>
-        <label className="field-compact">方向<select value={direction} onChange={e => {setDirection(e.target.value); setPagesSeen(['']);}}>
-          <option value="">全部方向</option><option value="out">出站</option>
-          <option value="in">入站</option><option value="unknown">未识别</option>
-        </select></label>
+        <label className="field-compact">方向<Select aria-label=">方向" value={direction} onChange={value => {setDirection(value); setPagesSeen(['']);}}
+ options={[{value: "", label: "全部方向"}, {value: "out", label: "出站"}, {value: "in", label: "入站"}, {value: "unknown", label: "未识别"}]}/></label>
         <label className="field-select">TCP 建立状态
-        <select value={outcome} onChange={event => {
-          setOutcome(event.target.value);
+        <Select aria-label=">TCP 建立状态" value={outcome} onChange={value => {
+          setOutcome(value);
           setPagesSeen(['']);
-        }}>
-          <option value="">全部状态</option>
-          <option value="established_observed">已观测到建立</option>
-          <option value="establishment_not_observed">未观测到建立</option>
-        </select>
+        }}
+ options={[{value: "", label: "全部状态"}, {value: "established_observed", label: "已观测到建立"}, {value: "establishment_not_observed", label: "未观测到建立"}]}/>
       </label>
       </>}
     </div>
@@ -136,8 +132,8 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
       setRange({from: start?.toISOString() ?? '', to: end?.toISOString() ?? ''});
     }}>
       <div className="event-filter-grid">
-        <label className="field-time">接收时间起（本地）<input type="datetime-local" value={from} onChange={event => setFrom(event.target.value)}/></label>
-        <label className="field-time">接收时间止（不含）<input type="datetime-local" value={to} onChange={event => setTo(event.target.value)}/></label>
+        <label className="field-time">接收时间起（本地）<LocalDateTime value={from} onChange={setFrom}/></label>
+        <label className="field-time">接收时间止（不含）<LocalDateTime value={to} onChange={setTo}/></label>
         <div className="event-filter-actions"><button>应用时间范围</button></div>
       </div>
       {rangeError && <p role="alert">{rangeError}</p>}
