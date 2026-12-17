@@ -108,6 +108,15 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 		kind = "dns_packet"
 	}
 	direction, process := params.Get("direction"), strings.TrimSpace(params.Get("process"))
+	outcome := params.Get("tcp_outcome")
+	if outcome != "" {
+		if (outcome != "established_observed" && outcome != "establishment_not_observed") ||
+			(kind != "" && kind != "connection_summary") {
+			writeJSON(w, 400, map[string]string{"error": "TCP 建立状态筛选无效"})
+			return
+		}
+		kind = "connection_summary"
+	}
 	processKey := strings.ToLower(strings.TrimSpace(params.Get("process_key")))
 	if processKey != "" && (len(processKey) != 64 || strings.Trim(processKey, "0123456789abcdef") != "") {
 		writeJSON(w, 400, map[string]string{"error": "进程标识须为 64 位十六进制字符串"})
@@ -129,6 +138,7 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 		"host_id": params.Get("host_id"), "kind": kind, "state": params.Get("state"),
 		"dns_domain": domain, "dns_phase": dnsPhase,
 		"direction": direction, "process": process,
+		"tcp_outcome":   outcome,
 		"process_key":   processKey,
 		"udp_direction": udpDirection,
 	}, ports, before, q, limit)

@@ -62,6 +62,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
   const [process, setProcess] = useState('');
   const processKey = /^[a-f0-9]{64}$/i.test(process.trim()) ? process.trim() : '';
   const [direction, setDirection] = useState('');
+  const [outcome, setOutcome] = useState('');
   const [pagesSeen, setPagesSeen] = useState(['']);
   const cursor = pagesSeen.at(-1) ?? '';
   const [from, setFrom] = useState('');
@@ -79,6 +80,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
       kind: mode === 'udp' ? 'udp_snapshot' : mode === 'services' ? 'tcp_snapshot' : 'connection_summary',
       host_id: host, limit: mode === 'connections' ? '100' : '500', before: cursor, ...range,
       process: processKey ? '' : process.trim(), process_key: processKey, direction,
+      tcp_outcome: outcome,
     });
     if (mode === 'services') params.set('state', 'listen');
     const path = mode === 'trends' ? 'connection-trends?' + new URLSearchParams({host_id: host, window_hours: windowHours}) : 'events?' + params;
@@ -90,7 +92,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
     return () => controller.abort();
     // credential 变化时重新加载，request 闭包随父页面渲染重建。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, host, process, direction, cursor, revision, credential, windowHours, range]);
+  }, [mode, host, process, direction, outcome, cursor, revision, credential, windowHours, range]);
 
   const items = data && 'items' in data ? data.items : [];
   return <section className="panel">
@@ -131,6 +133,18 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
       {rangeError && <p role="alert">{rangeError}</p>}
     </form>}
     </div>
+    {mode === 'connections' && <div className="filters network-filters">
+      <label className="field-select">TCP 建立状态
+        <select value={outcome} onChange={event => {
+          setOutcome(event.target.value);
+          setPagesSeen(['']);
+        }}>
+          <option value="">全部状态</option>
+          <option value="established_observed">已观测到建立</option>
+          <option value="establishment_not_observed">未观测到建立</option>
+        </select>
+      </label>
+    </div>}
     {mode === 'udp' && credential && <LatestUDP hosts={hosts} host={host}/>}
     {error ? <p className="network-note" role="alert">{error}</p> :
       !credential ? <p className="network-note">请先配置管理凭据。</p> :

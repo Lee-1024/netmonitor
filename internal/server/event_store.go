@@ -97,6 +97,14 @@ func (p *Platform) queryEvents(ctx context.Context, bounds [2]time.Time, filters
 			}
 		}
 	}
+	if outcome := filters["tcp_outcome"]; outcome != "" {
+		if p.analytics != nil {
+			query += " AND JSONExtractString(payload, 'outcome') = ?"
+		} else {
+			query += " AND json_extract(payload, '$.outcome') = ?"
+		}
+		args = append(args, outcome)
+	}
 	if state := filters["state"]; state != "" {
 		if p.analytics != nil {
 			query += " AND JSONExtractString(payload, 'state') = ?"
