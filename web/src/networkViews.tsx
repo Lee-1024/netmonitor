@@ -1,5 +1,5 @@
 import { LocalDateTime } from "./LocalDateTime";
-import { Input, Select } from "antd";
+import { Button, Collapse, Form, Input, Progress, Select, Table } from "antd";
 import {useEffect, useState} from 'react';
 import {Pagination} from './Pagination';
 
@@ -32,14 +32,13 @@ function LatestUDP({hosts, host}: {hosts: Row[]; host: string}) {
         <p>{show(item.host_id)} · {show(item.status)} · {status
           ? `${time(show(status.sampled_at))} · ${status.read_failed ? '读取失败' : `发现 ${show(status.found)}，入队 ${show(status.queued)}`}`
           : '尚未收到快照状态'}</p>
-        {endpoints.length > 0 && <div className="table-wrap"><table>
-          <thead><tr><th>本地端点</th><th>已关联对端</th><th>进程</th></tr></thead>
-          <tbody>{endpoints.map((endpoint, index) => <tr key={index}>
-            <td>{show(endpoint.local)}</td>
-            <td>{endpoint.state === 'connected' ? show(endpoint.remote) : '—'}</td>
-            <td>{(Array.isArray(endpoint.owners) ? endpoint.owners.map(actor).filter(Boolean).join(' / ') : '') || '—'}</td>
-          </tr>)}</tbody>
-        </table></div>}
+        {endpoints.length > 0 && <Table className="data-table" size="small" pagination={false}
+          dataSource={endpoints.map((endpoint, key) => ({endpoint, key}))}
+          columns={[
+            {title: '本地端点', render: (_, {endpoint}) => show(endpoint.local)},
+            {title: '已关联对端', render: (_, {endpoint}) => endpoint.state === 'connected' ? show(endpoint.remote) : '—'},
+            {title: '进程', render: (_, {endpoint}) => (Array.isArray(endpoint.owners) ? endpoint.owners.map(actor).filter(Boolean).join(' / ') : '') || '—'},
+          ]}/>}
         {Number(status?.found) > endpoints.length && <p>当前心跳包含 {endpoints.length} 条端点明细。</p>}
       </section>;
     })}
@@ -100,17 +99,17 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
   return <section className="panel">
     <div className={mode === 'connections' ? 'network-toolbar connection-toolbar' : 'network-toolbar'}>
     <div className="filters network-filters">
-      <label className="field-select">主机<Select aria-label=">主机" value={host} onChange={value => {setHost(value); setPagesSeen(['']);}}
+      <label className="field-select">主机<Select aria-label="主机" showSearch={{optionFilterProp: "label"}} value={host} onChange={value => {setHost(value); setPagesSeen(['']);}}
  options={[{value: "", label: "全部主机"}, ...hosts.map(item => ({value: show(item.host_id), label: show(item.host_id)}))]}/></label>
-      {mode === 'trends' && <label className="field-compact">时间范围<Select aria-label=">时间范围" value={windowHours} onChange={value => setWindowHours(value)}
+      {mode === 'trends' && <label className="field-compact">时间范围<Select aria-label="时间范围" value={windowHours} onChange={value => setWindowHours(value)}
  options={[{value: "1", label: "最近 1 小时"}, {value: "6", label: "最近 6 小时"}, {value: "24", label: "最近 24 小时"}]}/></label>}{mode === 'connections' && <>
         <label className="field-text">进程名、PID 或进程标识<Input type="search" maxLength={64} value={process} onChange={e => {
           setProcess(e.target.value); setPagesSeen(['']);
         }}/></label>
-        <label className="field-compact">方向<Select aria-label=">方向" value={direction} onChange={value => {setDirection(value); setPagesSeen(['']);}}
+        <label className="field-compact">方向<Select aria-label="方向" value={direction} onChange={value => {setDirection(value); setPagesSeen(['']);}}
  options={[{value: "", label: "全部方向"}, {value: "out", label: "出站"}, {value: "in", label: "入站"}, {value: "unknown", label: "未识别"}]}/></label>
         <label className="field-select">TCP 建立状态
-        <Select aria-label=">TCP 建立状态" value={outcome} onChange={value => {
+        <Select aria-label="TCP 建立状态" value={outcome} onChange={value => {
           setOutcome(value);
           setPagesSeen(['']);
         }}
@@ -118,8 +117,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
       </label>
       </>}
     </div>
-    {mode === 'connections' && <details className="advanced-filters connection-advanced"><summary>接收时间范围</summary><form className="event-filters connection-time-filters" onSubmit={event => {
-      event.preventDefault();
+    {mode === 'connections' && <Collapse ghost size="small" items={[{key: "time", label: "接收时间范围", children: <Form className="event-filters connection-time-filters" onFinish={() => {
       const start = from ? new Date(from) : null;
       const end = to ? new Date(to) : null;
       if ((start && !Number.isFinite(start.getTime())) ||
@@ -134,10 +132,10 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
       <div className="event-filter-grid">
         <label className="field-time">接收时间起（本地）<LocalDateTime value={from} onChange={setFrom}/></label>
         <label className="field-time">接收时间止（不含）<LocalDateTime value={to} onChange={setTo}/></label>
-        <div className="event-filter-actions"><button>应用时间范围</button></div>
+        <div className="event-filter-actions"><Button type="primary" htmlType="submit">应用时间范围</Button></div>
       </div>
       {rangeError && <p role="alert">{rangeError}</p>}
-    </form></details>}
+    </Form>}]} />}
     </div>
     {mode === 'udp' && credential && <LatestUDP hosts={hosts} host={host}/>}
     {error ? <p className="network-note" role="alert">{error}</p> :
@@ -147,38 +145,41 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
       <>
         {mode === 'udp' && <h2 className="network-note">已入库的历史快照</h2>}
         {mode === 'services' && <p className="network-note">按 Agent 上报的 TCP 监听快照展示，时间为服务端接收时间。</p>}
-        {!items.length ? <p className="network-note">暂无匹配记录。</p> :
-          <div className="table-wrap"><table>
-            <thead><tr><th>主机</th><th>本地端点</th>
-              {mode === 'udp' && <th>已关联对端</th>}{mode === 'connections' && <><th>对端</th><th>DNS 候选域名</th><th>方向</th><th>TCP 建立</th><th>TCP 发送（B）</th><th>TCP 接收（B）</th></>}
-              <th>进程</th><th>接收时间</th></tr></thead>
-            <tbody>{items.map(({id, host_id, payload, received_at}) => <tr key={host_id + ':' + id}>
-              <td>{host_id}</td><td>{show(payload.local)}</td>
-              {mode === 'udp' && <td>{payload.state === 'connected' ? show(payload.remote) : '—'}</td>}{mode === 'connections' && <><td>{show(payload.remote)}</td>
-                <td>{Array.isArray(payload.dns_candidates) ? payload.dns_candidates.map(candidate => candidate?.domain).filter(name => typeof name === 'string').join('、') || '—' : '—'}</td>
-                <td>{payload.initiator ? '出站' : payload.receiver ? '入站' : '未识别'}</td>
-                <td>{payload.outcome === 'established_observed' ? <>
-                  已观测到建立
-                  {typeof payload.connect_duration_ns === 'number' && payload.connect_duration_ns >= 0 &&
-                    <div>{(payload.connect_duration_ns / 1e6).toLocaleString('zh-CN', {maximumFractionDigits: 3})} ms</div>}
-                </> : payload.outcome === 'establishment_not_observed' ? '未观测到建立' : '—'}</td>
-                <td>{show((payload.tcp_bytes as {sent?: number} | undefined)?.sent)}</td>
-                <td>{show((payload.tcp_bytes as {received?: number} | undefined)?.received)}</td></>}
-              <td>{(() => {
-                const values = [payload.initiator, payload.receiver, ...(Array.isArray(payload.owners) ? payload.owners : [])]
-                  .map(value => ({name: actor(value), key: actorKey(value)}))
-                  .filter(value => value.name);
-                if (!values.length) return '—';
-                return values.map(({name, key}, index) => <span key={index}>
-                  {index > 0 && ' / '}
-                  {mode === 'connections' && key
-                    ? <button className="small" title={key} onClick={() => {setProcess(key); setPagesSeen(['']);}}>{name}</button>
-                    : name}
-                </span>);
-              })()}</td>
-              <td>{time(received_at)}</td>
-            </tr>)}</tbody>
-          </table></div>}
+        <Table className="data-table" size="small" pagination={false} dataSource={items}
+          rowKey={item => JSON.stringify([item.host_id, item.id])}
+          columns={[
+            {title: '主机', dataIndex: 'host_id'},
+            {title: '本地端点', render: (_, {payload}) => show(payload.local)},
+            ...(mode === 'udp' ? [{title: '已关联对端', render: (_: unknown, {payload}: typeof items[number]) => payload.state === 'connected' ? show(payload.remote) : '—'}] : []),
+            ...(mode === 'connections' ? [
+              {title: '对端', render: (_: unknown, {payload}: typeof items[number]) => show(payload.remote)},
+              {title: 'DNS 候选域名', render: (_: unknown, {payload}: typeof items[number]) =>
+                Array.isArray(payload.dns_candidates) ? payload.dns_candidates.map(candidate => candidate?.domain).filter(name => typeof name === 'string').join('、') || '—' : '—'},
+              {title: '方向', render: (_: unknown, {payload}: typeof items[number]) => payload.initiator ? '出站' : payload.receiver ? '入站' : '未识别'},
+              {title: 'TCP 建立', render: (_: unknown, {payload}: typeof items[number]) => {
+                if (payload.outcome === 'establishment_not_observed') return '未观测到建立';
+                if (payload.outcome !== 'established_observed') return '—';
+                const duration = payload.connect_duration_ns;
+                return typeof duration === 'number' && duration >= 0
+                  ? '已建立 · ' + (duration / 1e6).toLocaleString('zh-CN', {maximumFractionDigits: 3}) + ' ms'
+                  : '已观测到建立';
+              }},
+              {title: 'TCP 发送（B）', render: (_: unknown, {payload}: typeof items[number]) => show((payload.tcp_bytes as {sent?: number} | undefined)?.sent)},
+              {title: 'TCP 接收（B）', render: (_: unknown, {payload}: typeof items[number]) => show((payload.tcp_bytes as {received?: number} | undefined)?.received)},
+            ] : []),
+            {title: '进程', render: (_, {payload}) => {
+              const actors = [payload.initiator, payload.receiver, ...(Array.isArray(payload.owners) ? payload.owners : [])]
+                .map(value => ({name: actor(value), key: actorKey(value)})).filter(value => value.name);
+              return actors.length ? actors.map(({name, key}, index) => <span key={index}>
+                {index > 0 && ' / '}
+                {mode === 'connections' && key
+                  ? <Button type="link" size="small" title={key} onClick={() => {setProcess(key); setPagesSeen(['']);}}>{name}</Button>
+                  : name}
+              </span>) : '—';
+            }},
+            {title: '接收时间', render: (_, {received_at}) => time(received_at)},
+          ]}
+        />
         <Pagination page={pagesSeen.length} next={data.next_cursor}
           onFirst={() => setPagesSeen([''])}
           onPrevious={() => setPagesSeen(current => current.slice(0, -1))}
@@ -195,7 +196,7 @@ function Trends({hours, peers, pairs = [], services, window_hours}: TrendData) {
     {total > 0 && <div className="network-charts">
       <section><h2>每小时连接摘要</h2>
         {hours.map(({key, count}) =>
-          <div className="trend-row" key={key}><span>{time(key)}</span><meter aria-label={time(key)} min={0} max={max} value={count}/><strong>{count}</strong></div>)}
+          <div className="trend-row" key={key}><span>{time(key)}</span><Progress aria-label={time(key)} percent={count / max * 100} showInfo={false} size="small"/><strong>{count}</strong></div>)}
       </section>
       <section><h2>活跃对端（含端口）</h2><ol>
         {peers.map(({key, count}) => <li key={key}>{key} · {count} 条</li>)}
@@ -204,26 +205,25 @@ function Trends({hours, peers, pairs = [], services, window_hours}: TrendData) {
     {services && <section>
       <h2>进程与服务排行</h2>
       <p>按本机进程短名称和服务端地址合并临时端口，展示方向明确的前 20 组。</p>
-      {services.length === 0 ? <p>所选时段暂无可归属的连接摘要。</p> :
-        <div className="table-wrap"><table>
-          <thead><tr><th>主机</th><th>本机进程</th><th>方向</th><th>服务端地址</th><th>摘要数</th></tr></thead>
-          <tbody>{services.map(item => <tr key={JSON.stringify([item.host_id, item.process, item.direction, item.endpoint])}>
-            <td>{item.host_id}</td><td>{item.process}</td>
-            <td>{item.direction === 'out' ? '出站' : '入站'}</td>
-            <td>{item.endpoint}</td><td>{item.count.toLocaleString('zh-CN')}</td>
-          </tr>)}</tbody>
-        </table></div>}
+      <Table className="data-table" size="small" pagination={false} dataSource={services}
+        rowKey={item => JSON.stringify([item.host_id, item.process, item.direction, item.endpoint])}
+        columns={[
+          {title: '主机', dataIndex: 'host_id'}, {title: '本机进程', dataIndex: 'process'},
+          {title: '方向', render: (_, item) => item.direction === 'out' ? '出站' : '入站'},
+          {title: '服务端地址', dataIndex: 'endpoint'},
+          {title: '摘要数', render: (_, item) => item.count.toLocaleString('zh-CN')},
+        ]}/>
     </section>}
     {pairs.length > 0 && <section>
       <h2>通信关系排行</h2>
       <p>按主机和两端地址（含端口）统计，最多显示 20 组。</p>
-      <div className="table-wrap"><table>
-        <thead><tr><th>主机</th><th>本地端点</th><th>对端</th><th>连接摘要数</th></tr></thead>
-        <tbody>{pairs.map(pair => <tr key={JSON.stringify([pair.host_id, pair.local, pair.remote])}>
-          <td>{pair.host_id}</td><td>{pair.local}</td><td>{pair.remote}</td>
-          <td>{pair.count.toLocaleString('zh-CN')}</td>
-        </tr>)}</tbody>
-      </table></div>
+      <Table className="data-table" size="small" pagination={false} dataSource={pairs}
+        rowKey={pair => JSON.stringify([pair.host_id, pair.local, pair.remote])}
+        columns={[
+          {title: '主机', dataIndex: 'host_id'}, {title: '本地端点', dataIndex: 'local'},
+          {title: '对端', dataIndex: 'remote'},
+          {title: '连接摘要数', render: (_, pair) => pair.count.toLocaleString('zh-CN')},
+        ]}/>
     </section>}
   </div>;
 }

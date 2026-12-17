@@ -1,6 +1,6 @@
-import { Input } from "antd";
+import { Alert, Button, Dropdown, Form, Input, Table } from "antd";
 import { Brand } from "./ConsoleLayout";
-import {useEffect, useState, type FormEvent, type ReactNode} from 'react';
+import {useEffect, useState, type ReactNode} from 'react';
 
 async function accountRequest(path: string, body?: object) {
   const response = await fetch('/api/v1/' + path, body === undefined ? {} : {
@@ -18,27 +18,31 @@ async function accountRequest(path: string, body?: object) {
 function AccountForm({label, submit, login = false}: {label: string; submit: (data: object) => Promise<void>; login?: boolean}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  async function handle(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
+  const [form] = Form.useForm<{username: string; password: string}>();
+
+  async function handle(values: {username: string; password: string}) {
     setBusy(true);
     setError('');
     try {
-      const data = new FormData(form);
-      await submit({username: data.get('username'), password: data.get('password')});
-      form.reset();
+      await submit(values);
+      form.resetFields();
     } catch (error) {
-      setError(String((error as Error).message));
+      setError((error as Error).message);
     } finally {
       setBusy(false);
     }
   }
-  return <form className={login ? 'login-form' : 'filters'} onSubmit={handle} aria-busy={busy}>
-    <label className="field-select">用户名<Input name="username" autoComplete="username" required maxLength={64}/></label>
-    <label className="field-text">密码<Input.Password name="password" autoComplete={login ? 'current-password' : 'new-password'} required maxLength={256}/></label>
-    {error && <p className="account-error" role="alert">{error}</p>}
-    <button disabled={busy}>{busy ? (login ? '登录中…' : '保存中…') : label}</button>
-  </form>;
+
+  return <Form form={form} layout="vertical" className={login ? 'login-form' : 'filters account-form'} onFinish={handle}>
+    <Form.Item className="field-select" name="username" label="用户名" rules={[{required: true, whitespace: true, message: '请输入用户名'}]}>
+      <Input autoComplete="username" maxLength={64}/>
+    </Form.Item>
+    <Form.Item className="field-text" name="password" label="密码" rules={[{required: true, message: '请输入密码'}]}>
+      <Input.Password autoComplete={login ? 'current-password' : 'new-password'} maxLength={256}/>
+    </Form.Item>
+    <Button type="primary" htmlType="submit" loading={busy}>{label}</Button>
+    {error && <Alert className="feedback" type="error" showIcon title={error}/>}
+  </Form>;
 }
 
 export function AccountGate({children}: {children: (username?: string, accountControls?: ReactNode) => ReactNode}) {
@@ -57,21 +61,21 @@ export function AccountGate({children}: {children: (username?: string, accountCo
       setSession({...session, username: user.username});
     }}/>
   </section></main>;
-  return children(session.username, <details className="account-controls">
-    <summary aria-label={`账号设置，当前用户 ${session.username}`}>
-      <span>{session.username}</span>
-    </summary>
-    <div className="account-menu">
-      <button onClick={async () => {
-        try {
-          await accountRequest('logout', {});
-          setError('');
-          setSession({...session, username: ''});
-        } catch (error) { setError((error as Error).message); }
-      }}>退出登录</button>
-      {error && <span role="alert">{error}</span>}
-    </div>
-  </details>);
+  async function logout() {
+    try {
+      await accountRequest('logout', {});
+      setError('');
+      setSession({accounts: true, username: ''});
+    } catch (error) {
+      setError((error as Error).message);
+    }
+  }
+  return children(session.username, <div className="account-controls">
+    <Dropdown trigger={['click']} menu={{items: [{key: 'logout', label: '退出登录', onClick: logout}]}}>
+      <Button aria-label={`账号设置，当前用户 ${session.username}`}>{session.username}</Button>
+    </Dropdown>
+    {error && <Alert type="error" title={error}/>}
+  </div>);
 }
 
 export function UsersPage() {
@@ -91,9 +95,9 @@ export function UsersPage() {
     }}/>
     {error && <p role="alert">{error}</p>}
     <div className="panel-head"><h2>现有管理员</h2></div>
-    {users.length ? <div className="table-wrap"><table>
-      <thead><tr><th scope="col">用户名</th></tr></thead>
-      <tbody>{users.map(user => <tr key={user}><td>{user}</td></tr>)}</tbody>
-    </table></div> : !error && <p className="empty">暂无账号记录</p>}
+    <Table className="data-table" size="small" pagination={false} rowKey="username"
+      dataSource={users.map(username => ({username}))}
+      columns={[{title: '用户名', dataIndex: 'username'}]}/>
+
   </section>;
 }

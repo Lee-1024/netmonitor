@@ -1,3 +1,4 @@
+import { Button } from 'antd';
 import type { ReactNode } from "react";
 
 const groups = [
@@ -46,10 +47,10 @@ export function ConsoleLayout({
             <section className="nav-group" aria-label={group.label} key={group.label}>
               <h2>{group.label}</h2>
               {group.pages.filter(item => item.id !== 9 || authenticated).map(item => (
-                <button key={item.id} aria-current={page === item.id ? "page" : undefined}
+                <Button type="text" key={item.id} aria-current={page === item.id ? "page" : undefined}
                   onClick={() => onNavigate(item.id)}>
                   {item.title}
-                </button>
+                </Button>
               ))}
             </section>
           ))}
@@ -60,7 +61,7 @@ export function ConsoleLayout({
         <main>
           <header className="page-header">
             <div><h1>{current?.title}</h1><p>{current?.description}</p></div>
-            <button disabled={refreshing} onClick={onRefresh}>{refreshing ? "读取中…" : "刷新数据"}</button>
+            <Button disabled={refreshing} onClick={onRefresh}>{refreshing ? "读取中…" : "刷新数据"}</Button>
           </header>
           {children}
         </main>

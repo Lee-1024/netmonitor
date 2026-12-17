@@ -1,3 +1,4 @@
+import { Table } from 'antd';
 type Host = Record<string, unknown>;
 
 const columns = [
@@ -10,6 +11,7 @@ const columns = [
 ];
 
 const number = new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 2});
+const formatMetric = (value: unknown) => typeof value === 'number' ? number.format(value) : '—';
 const tcpColumns = [
   ['established_sockets', '当前连接（含 CLOSE_WAIT）'],
   ['retransmits_per_second', '重传段/s'],
@@ -41,35 +43,28 @@ export function Interfaces({hosts}: {hosts: Host[]}) {
   ] as const).map(([title, key, fields]) => <section className="panel" aria-label={title} key={key}>
     <div className="panel-head"><h2>{title}</h2></div>
     <p className="network-note">统计范围为 Agent 所在的网络命名空间。错误指标可能重叠。</p>
-    {hosts.length === 0 ? <p className="network-note">暂无主机。</p> :
-      <div className="table-wrap"><table>
-        <thead><tr><th>主机</th><th>状态</th>{fields.map(([key, label]) => <th key={key}>{label}</th>)}</tr></thead>
-        <tbody>{hosts.map(host => {
-          const capabilities = host.capabilities as Partial<Record<'tcp_metrics' | 'udp_metrics' | 'udp6_metrics', Host>> | undefined;
-          return <tr key={String(host.host_id)}>
-            <td>{String(host.host_id)}</td><td>{String(host.status ?? '—')}</td>
-            {fields.map(([field]) => {
-              const value = capabilities?.[key]?.[field];
-              return <td key={field}>{typeof value === 'number' ? number.format(value) : '—'}</td>;
-            })}
-          </tr>;
-        })}</tbody>
-      </table></div>}
+    <Table className="data-table" size="small" pagination={false} dataSource={hosts}
+      rowKey={host => String(host.host_id)}
+      columns={[
+        {title: '主机', dataIndex: 'host_id'},
+        {title: '状态', render: (_, host) => String(host.status ?? '—')},
+        ...fields.map(([field, title]) => ({
+          title, key: field,
+          render: (_: unknown, host: Host) => formatMetric((host.capabilities as Record<string, Host> | undefined)?.[key]?.[field]),
+        })),
+      ]}
+    />
   </section>)}<section className="panel" aria-label="网卡速率">
     <p className="network-note">速率来自 Agent 最近两次网卡采样。采样随心跳上报，通常间隔 30 秒。</p>
-    {rows.length === 0 ? <p className="network-note">暂无网卡采样。</p> :
-      <div className="table-wrap"><table>
-        <thead><tr><th>主机</th><th>网卡</th><th>状态</th><th>最近心跳</th>
-          {columns.map(([key, label]) => <th key={key}>{label}</th>)}
-        </tr></thead>
-        <tbody>{rows.map(({host, item}) => <tr key={String(host.host_id) + ':' + String(item.name)}>
-          <td>{String(host.host_id)}</td><td>{String(item.name)}</td><td>{String(host.status ?? '—')}</td>
-          <td>{typeof host.last_seen === 'string' ? new Date(host.last_seen).toLocaleString('zh-CN') : '—'}</td>
-          {columns.map(([key]) => {
-            const value = item[key];
-            return <td key={key}>{typeof value === 'number' ? number.format(value) : '—'}</td>;
-          })}
-        </tr>)}</tbody>
-      </table></div>}
+    <Table className="data-table" size="small" pagination={false} dataSource={rows}
+      rowKey={({host, item}) => JSON.stringify([host.host_id, item.name])}
+      columns={[
+        {title: '主机', render: (_, {host}) => String(host.host_id)},
+        {title: '网卡', render: (_, {item}) => String(item.name)},
+        {title: '状态', render: (_, {host}) => String(host.status ?? '—')},
+        {title: '最近心跳', render: (_, {host}) => typeof host.last_seen === 'string' ? new Date(host.last_seen).toLocaleString('zh-CN') : '—'},
+        ...columns.map(([key, title]) => ({title, key, render: (_: unknown, {item}: {item: Host}) => formatMetric(item[key])})),
+      ]}
+    />
   </section></>;
 }
