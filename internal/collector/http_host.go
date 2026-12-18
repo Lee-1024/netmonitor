@@ -1,25 +1,24 @@
 package collector
 
 import (
+	"container/list"
 	"net"
 	"sync"
-	"time"
 )
 
 type hostCacheKey struct{}
 type hostRecord struct {
 	host string
 	ns   uint64
+	node *list.Element
 }
 type hostCache struct {
 	mu      sync.Mutex
 	entries map[[2]string]hostRecord
-	sweep   uint64
+	order   list.List
 }
 
 func newHostCache() *hostCache { return &hostCache{entries: make(map[[2]string]hostRecord)} }
-
-const hostLifetime = uint64(time.Minute)
 
 func (c *hostCache) record(r HTTPPreview, ns uint64) {
 	host := r.Host
@@ -28,17 +27,17 @@ func (c *hostCache) record(r HTTPPreview, ns uint64) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if ns >= c.sweep {
-		for k, v := range c.entries {
-			if ns > v.ns+hostLifetime {
-				delete(c.entries, k)
-			}
+	// 以容量限制未匹配记录，活跃连接的 Host 不因连接持续时间失效。
+	k := [2]string{r.Source, r.Destination}
+	if old, ok := c.entries[k]; ok {
+		if old.ns > ns {
+			return
 		}
-		c.sweep = ns + uint64(time.Second)
+		c.order.Remove(old.node)
+	} else if len(c.entries) >= 4096 {
+		delete(c.entries, c.order.Remove(c.order.Front()).([2]string))
 	}
-	if len(c.entries) < 4096 {
-		c.entries[[2]string{r.Source, r.Destination}] = hostRecord{dnsName(host), ns}
-	}
+	c.entries[k] = hostRecord{dnsName(host), ns, c.order.PushBack(k)}
 }
 
 // 仅关联同方向四元组且时间在 TCP 生命周期内的首请求。
@@ -50,8 +49,9 @@ func (c *hostCache) take(local, remote string, start, end uint64) string {
 	if !ok || v.ns > end {
 		return ""
 	}
+	c.order.Remove(v.node)
 	delete(c.entries, k)
-	if v.ns < start || end-v.ns > hostLifetime {
+	if v.ns < start {
 		return ""
 	}
 	return v.host

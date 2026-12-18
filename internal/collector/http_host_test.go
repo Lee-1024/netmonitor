@@ -20,3 +20,13 @@ func TestHostWithoutDNS(t *testing.T) {
 		t.Fatal("reused port")
 	}
 }
+
+func TestHostLongConnection(t *testing.T) {
+	c := newHostCache()
+	r := HTTPPreview{Source: "10.54.56.88:34714", Destination: "153.3.238.127:80", Host: "www.baidu.com"}
+	c.record(r, 200)
+	c.record(HTTPPreview{Source: "other"}, 84000000000)
+	if got := c.take(r.Source, r.Destination, 100, 84000000200); got != r.Host {
+		t.Fatal("lost HTTP host after 84s", got)
+	}
+}

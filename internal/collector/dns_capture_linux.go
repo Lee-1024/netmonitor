@@ -100,7 +100,12 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 			if request := tracker.observe(buffer[:n], int(link.Ifindex), time.Now()); request != nil {
 				var stamp unix.Timespec
 				if hosts, ok := ctx.Value(hostCacheKey{}).(*hostCache); ok && unix.ClockGettime(unix.CLOCK_MONOTONIC, &stamp) == nil {
-					hosts.record(*request, uint64(stamp.Nano()))
+					received := packetTime(control[:oobn], request.ObservedAt)
+					delay := time.Since(received)
+					if delay >= 0 && delay < 10*time.Second && stamp.Nano() > int64(delay) {
+						request.ObservedAt = received
+						hosts.record(*request, uint64(stamp.Nano()-int64(delay)))
+					}
 				}
 				if err := emitHTTP(*request); err != nil {
 					return err
@@ -114,17 +119,23 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 			}
 		}
 		if event, ok := decodeDNSPacket(buffer[:n]); ok {
-			if messages, err := unix.ParseSocketControlMessage(control[:oobn]); err == nil {
-				for _, m := range messages {
-					if m.Header.Level == unix.SOL_SOCKET && m.Header.Type == unix.SCM_TIMESTAMPNS && len(m.Data) == 16 {
-						event.ObservedAt = time.Unix(int64(binary.NativeEndian.Uint64(m.Data)), int64(binary.NativeEndian.Uint64(m.Data[8:]))).UTC()
-					}
-				}
-			}
+			event.ObservedAt = packetTime(control[:oobn], event.ObservedAt)
 			if err := emit(event); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// packetTime 优先使用内核记录的收包时间。
+func packetTime(control []byte, fallback time.Time) time.Time {
+	if messages, err := unix.ParseSocketControlMessage(control); err == nil {
+		for _, m := range messages {
+			if m.Header.Level == unix.SOL_SOCKET && m.Header.Type == unix.SCM_TIMESTAMPNS && len(m.Data) == 16 {
+				return time.Unix(int64(binary.NativeEndian.Uint64(m.Data)), int64(binary.NativeEndian.Uint64(m.Data[8:]))).UTC()
+			}
+		}
+	}
+	return fallback
 }
