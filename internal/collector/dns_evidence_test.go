@@ -35,3 +35,25 @@ func TestDNSCandidates(t *testing.T) {
 		t.Fatal("无关记录、不同客户端和过期记录均不得关联")
 	}
 }
+
+func TestStubDNSConnection(t *testing.T) {
+	c := newSummaryCache(5)
+	c.dns = NewDNSCache()
+	q := DNSPacket{Source: "127.0.0.1:59958", Destination: "127.0.0.53:53", ObservedAt: time.Now().Add(-time.Second), DNSMessage: DNSMessage{ID: 62862, Questions: []DNSQuestion{{Name: "www.baidu.com.", Type: 1, Class: 1}}}}
+	c.dns.Observe(q)
+	e := TCPStateEvent{SocketToken: "one", Local: "10.54.56.88:50123", Remote: "153.3.238.127:443", OldState: "close", NewState: "syn_sent", KernelNS: 1}
+	c.Apply(e)
+	q.Source, q.Destination = q.Destination, q.Source
+	q.Response = true
+	q.Answers = []DNSAnswer{{Name: "www.baidu.com.", Type: 5, Value: "www.a.shifen.com.", TTL: 60}, {Name: "www.a.shifen.com.", Type: 1, Value: "153.3.238.127", TTL: 30}}
+	c.dns.Observe(q)
+	e.NewState = "close"
+	e.KernelNS++
+	got := c.Apply(e)
+	if len(got.DNSCandidates) != 1 || got.DNSCandidates[0].Domain != "www.baidu.com" {
+		t.Fatal(got)
+	}
+	if len(c.dns.Candidates(e.Local, e.Remote, time.Now().Add(time.Minute))) != 0 {
+		t.Fatal("expired")
+	}
+}

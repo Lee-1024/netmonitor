@@ -22,6 +22,7 @@ type ConnectionSummary struct {
 }
 type summaryEntry struct {
 	s                    ConnectionSummary
+	dnsAt                time.Time
 	last                 uint64
 	started, established bool
 }
@@ -58,7 +59,8 @@ func (c *summaryCache) Apply(e TCPStateEvent) *ConnectionSummary {
 		entry = &summaryEntry{s: ConnectionSummary{Kind: "connection_summary", SocketToken: e.SocketToken, Protocol: "tcp", FirstNS: e.KernelNS, Partial: !start, Outcome: "establishment_not_observed"}, started: start}
 		c.entries[e.SocketToken] = entry
 		if start && c.dns != nil {
-			entry.s.DNSCandidates = c.dns.Candidates(e.Local, e.Remote, time.Now())
+			entry.dnsAt = time.Now()
+			entry.s.DNSCandidates = c.dns.Candidates(e.Local, e.Remote, entry.dnsAt)
 		}
 	}
 	entry.last = e.KernelNS
@@ -83,6 +85,10 @@ func (c *summaryCache) Apply(e TCPStateEvent) *ConnectionSummary {
 	}
 	if e.NewState != "close" {
 		return nil
+	}
+	// DNS 与 TCP 独立消费。关闭时只补查发起时已经有效的解析记录。
+	if !entry.dnsAt.IsZero() && len(entry.s.DNSCandidates) == 0 {
+		entry.s.DNSCandidates = c.dns.Candidates(e.Local, e.Remote, entry.dnsAt)
 	}
 	entry.s.ObservedDurationNS = e.KernelNS - entry.s.FirstNS
 	entry.s.Bytes = e.Bytes

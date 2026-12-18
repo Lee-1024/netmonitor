@@ -26,6 +26,8 @@ func TestConnectionDNSDomain(t *testing.T) {
 	}{
 		{"kind=connection_summary&dns_domain=Example.COM.", 200, 1},
 		{"kind=connection_summary&dns_domain=shared.test", 200, 1},
+		{"kind=connection_summary&dns_domain=AMP&dns_match=contains", 200, 1},
+		{"kind=connection_summary&dns_domain=zzz&dns_match=contains", 200, 0},
 		{"kind=connection_summary&dns_domain=ample.com", 200, 0},
 		{"kind=connection_summary&dns_domain=example.com&dns_phase=query", 400, 0},
 		{"dns_domain=example.com", 200, 1},

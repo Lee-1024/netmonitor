@@ -54,6 +54,11 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 	readDrops()
 	nextFlush := time.Now().Add(time.Second)
 	buffer := make([]byte, 65575)
+	// 使用内核收包时间，避免前一条事件落盘等待导致 DNS 应答时间晚于 TCP 发起。
+	var control []byte
+	if unix.SetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_TIMESTAMPNS, 1) == nil {
+		control = make([]byte, unix.CmsgSpace(16))
+	}
 	poll := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
 	for ctx.Err() == nil {
 		if now := time.Now(); !now.Before(nextFlush) {
@@ -73,7 +78,7 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 		if available == 0 {
 			continue
 		}
-		n, address, err := unix.Recvfrom(fd, buffer, 0)
+		n, oobn, _, address, err := unix.Recvmsg(fd, buffer, control, 0)
 		if errors.Is(err, unix.EAGAIN) || errors.Is(err, unix.EINTR) {
 			continue
 		}
@@ -90,6 +95,13 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 			}
 		}
 		if event, ok := decodeDNSPacket(buffer[:n]); ok {
+			if messages, err := unix.ParseSocketControlMessage(control[:oobn]); err == nil {
+				for _, m := range messages {
+					if m.Header.Level == unix.SOL_SOCKET && m.Header.Type == unix.SCM_TIMESTAMPNS && len(m.Data) == 16 {
+						event.ObservedAt = time.Unix(int64(binary.NativeEndian.Uint64(m.Data)), int64(binary.NativeEndian.Uint64(m.Data[8:]))).UTC()
+					}
+				}
+			}
 			if err := emit(event); err != nil {
 				return err
 			}

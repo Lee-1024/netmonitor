@@ -96,6 +96,11 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 	domain := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(params.Get("dns_domain")), "."))
 	dnsPhase := params.Get("dns_phase")
 	kind := params.Get("kind")
+	match := params.Get("dns_match")
+	if match != "" && (match != "contains" || kind != "connection_summary") {
+		writeJSON(w, 400, map[string]string{"error": "域名包含匹配仅支持连接摘要"})
+		return
+	}
 	if len(domain) > 253 || (dnsPhase != "" && dnsPhase != "query" && dnsPhase != "response") {
 		writeJSON(w, 400, map[string]string{"error": "DNS 域名或报文类型无效"})
 		return
@@ -136,7 +141,7 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 	}
 	items, next, err := p.queryEvents(r.Context(), bounds, map[string]string{
 		"host_id": params.Get("host_id"), "kind": kind, "state": params.Get("state"),
-		"dns_domain": domain, "dns_phase": dnsPhase,
+		"dns_domain": domain, "dns_match": match, "dns_phase": dnsPhase,
 		"direction": direction, "process": process,
 		"tcp_outcome":   outcome,
 		"process_key":   processKey,

@@ -84,6 +84,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
       process: processKey ? '' : process.trim(), process_key: processKey, direction,
       tcp_outcome: outcome, dns_domain: mode === 'connections' ? domain.trim() : '',
     });
+    if (mode === 'connections' && domain.trim()) params.set('dns_match', 'contains');
     if (mode === 'services') params.set('state', 'listen');
     const path = mode === 'trends' ? 'connection-trends?' + new URLSearchParams({host_id: host, window_hours: windowHours}) : 'events?' + params;
     request(path, {signal: controller.signal}).then(result => {
@@ -107,7 +108,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
         <label className="field-text">进程名、PID 或进程标识<Input type="search" maxLength={64} value={process} onChange={e => {
           setProcess(e.target.value); setPagesSeen(['']);
         }}/></label>
-        <label className="field-text">DNS 候选域名<Input type="search" placeholder="完整域名" maxLength={254} value={domain} onChange={e => {
+        <label className="field-text">DNS 候选域名<Input type="search" placeholder="域名或关键词，如 baidu" maxLength={254} value={domain} onChange={e => {
           setDomain(e.target.value); setPagesSeen(['']);
         }}/></label>
         <label className="field-compact">方向<Select aria-label="方向" value={direction} onChange={value => {setDirection(value); setPagesSeen(['']);}}

@@ -106,4 +106,4 @@ docs/ 保留本地不再跟踪，旧历史仍含早期文档；没有重写历�
 
 ### 按 DNS 候选域名查询连接
 
-在连接页输入完整域名，或请求 `GET /api/v1/events?kind=connection_summary&dns_domain=example.com`。查询忽略输入的大小写和末尾的点，匹配连接摘要保存的任一候选。多个域名可共享 IP，匹配仅表示存在解析证据。省略 kind 时仍查询 DNS 报文。
+连接页支持关键词包含匹配（例如 baidu），对应参数为 `dns_match=contains`。完整域名精确查询可请求 `GET /api/v1/events?kind=connection_summary&dns_domain=example.com`。查询忽略输入的大小写和末尾的点，匹配连接摘要保存的任一候选。多个域名可共享 IP，匹配仅表示存在解析证据。省略 kind 时仍查询 DNS 报文。

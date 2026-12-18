@@ -173,6 +173,14 @@ func (c *DNSCache) Candidates(local, remote string, at time.Time) []DNSEvidence 
 			result = append(result, evidence)
 		}
 	}
+	// 本地 stub 的客户端是回环地址，外连则使用网卡地址。仅在没有直接证据时查本机 stub。
+	if len(result) == 0 && !client.Addr().Unmap().IsLoopback() {
+		for _, evidence := range c.addresses[dnsAddressKey{netip.MustParseAddr("127.0.0.1"), peer.Addr().Unmap()}] {
+			if evidence.Resolver == "127.0.0.53:53" && !at.Before(evidence.ObservedAt) && at.Before(evidence.ExpiresAt) {
+				result = append(result, evidence)
+			}
+		}
+	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Domain < result[j].Domain })
 	return result
 }
