@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -136,29 +137,9 @@ func (p *Platform) queryEvents(ctx context.Context, bounds [2]time.Time, filters
 		}
 		args = append(args, value)
 	}
-	if key := filters["process_key"]; key != "" {
-		if p.analytics != nil {
-			query += " AND (JSONExtractString(payload,'initiator','process_key') = ? OR JSONExtractString(payload,'receiver','process_key') = ? OR JSONExtractString(payload,'process_key') = ?"
-		} else {
-			query += " AND (json_extract(payload,'$.initiator.process_key') = ? OR json_extract(payload,'$.receiver.process_key') = ? OR json_extract(payload,'$.process_key') = ?"
-		}
-		for _, field := range []string{"owners", "owner_candidates"} {
-			if p.analytics != nil {
-				query += " OR arrayExists(owner -> JSONExtractString(owner, 'process_key') = ?, JSONExtractArrayRaw(payload, '" + field + "'))"
-			} else {
-				query += " OR EXISTS (SELECT 1 FROM json_each(payload, '$." + field + "') AS owner WHERE owner.type = 'object' AND json_extract(owner.value, '$.process_key') = ?)"
-			}
-		}
-		query += ")"
-		args = append(args, key, key, key, key, key)
-	}
-	if process := filters["process"]; process != "" {
-		if p.analytics != nil {
-			query += " AND (JSONExtractString(payload,'initiator','comm') = ? OR JSONExtractString(payload,'receiver','comm') = ? OR JSONExtractRaw(payload,'initiator','pid') = ? OR JSONExtractRaw(payload,'receiver','pid') = ?)"
-		} else {
-			query += " AND (json_extract(payload,'$.initiator.comm') = ? OR json_extract(payload,'$.receiver.comm') = ? OR CAST(json_extract(payload,'$.initiator.pid') AS TEXT) = ? OR CAST(json_extract(payload,'$.receiver.pid') AS TEXT) = ?)"
-		}
-		args = append(args, process, process, process, process)
+	if clause, values := processCondition(p.analytics != nil, filters["process_key"], filters["process"]); clause != "" {
+		query += " AND " + clause
+		args = append(args, values...)
 	}
 	if before > 0 {
 		query += " AND seq<?"
@@ -227,4 +208,55 @@ func (p *Platform) queryEvents(ctx context.Context, bounds [2]time.Time, filters
 		return nil, "", err
 	}
 	return items, next, nil
+}
+
+// 组合条件必须由同一参与进程满足，包括共享 socket 的各个持有者。
+func processCondition(clickhouse bool, key, process string) (string, []any) {
+	if key == "" && process == "" {
+		return "", nil
+	}
+	var args []any
+	match := func(source, path string) string {
+		// source 和 path 仅来自下方固定字段，筛选值全部绑定参数。
+		field := func(name string) string {
+			if clickhouse {
+				fn := "JSONExtractString"
+				if name == "pid" {
+					fn = "JSONExtractRaw"
+				}
+				return fn + "(" + source + ", " + path + "'" + name + "')"
+			}
+			expr := "json_extract(" + source + ", '$." + path + name + "')"
+			if name == "pid" {
+				return "CAST(" + expr + " AS TEXT)"
+			}
+			return expr
+		}
+		var parts []string
+		if key != "" {
+			parts = append(parts, field("process_key")+" = ?")
+			args = append(args, key)
+		}
+		if process != "" {
+			parts = append(parts, "("+field("comm")+" = ? OR "+field("pid")+" = ?)")
+			args = append(args, process, process)
+		}
+		return "(" + strings.Join(parts, " AND ") + ")"
+	}
+	options := []string{match("payload", "")}
+	for _, role := range []string{"initiator", "receiver"} {
+		path := role + "."
+		if clickhouse {
+			path = "'" + role + "', "
+		}
+		options = append(options, match("payload", path))
+	}
+	for _, field := range []string{"owners", "owner_candidates"} {
+		if clickhouse {
+			options = append(options, "arrayExists(owner -> "+match("owner", "")+", JSONExtractArrayRaw(payload, '"+field+"'))")
+		} else {
+			options = append(options, "EXISTS (SELECT 1 FROM json_each(payload, '$."+field+"') AS owner WHERE CASE WHEN owner.type = 'object' THEN "+match("owner.value", "")+" ELSE 0 END)")
+		}
+	}
+	return "(" + strings.Join(options, " OR ") + ")", args
 }
