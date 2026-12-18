@@ -14,6 +14,7 @@ function processLabel(value: unknown): string {
 // 只展示事件实际携带的端点和进程证据，兼容字段缺失的历史记录。
 export function eventColumns(row: Fields): Fields {
   const payload = fields(row.payload);
+  if (row.kind === 'http_request') return {local_endpoint: payload.source, remote_endpoint: payload.destination, http_method: payload.method, http_host: payload.host};
   if (row.kind === 'udp_flow') {
     const direction = payload.outgoing === true ? '发送' : payload.outgoing === false ? '接收' : '—';
     return {

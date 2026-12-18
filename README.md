@@ -107,3 +107,9 @@ docs/ 保留本地不再跟踪，旧历史仍含早期文档；没有重写历�
 ### 按 DNS 候选域名查询连接
 
 连接页支持关键词包含匹配（例如 baidu），对应参数为 `dns_match=contains`。完整域名精确查询可请求 `GET /api/v1/events?kind=connection_summary&dns_domain=example.com`。查询忽略输入的大小写和末尾的点，匹配连接摘要保存的任一候选。多个域名可共享 IP，匹配仅表示存在解析证据。省略 kind 时仍查询 DNS 报文。
+
+### 明文 HTTP 首请求预览
+
+受管 Linux Agent 默认关闭。设置环境变量 `NETMONITOR_HTTP_PREVIEW=1` 并重启 Agent，在事件列表选择“HTTP 首请求”。管理端使用明文 HTTP 80 端口时自动停用，避免递归上报。心跳字段为 `http_preview_active`。
+
+与 UDP 共用采集套接字，启用后可能增加丢包。仅识别 IPv4 目的端口 80、观测到 SYN 且首个 HTTP/1.x 请求头完整的连接。最多跟踪 1024 条，每条上限 8 KiB、10 秒。缺包、乱序、超限时可能没有事件。只上报方法、Host、来源、目的和时间，不保存路径、查询参数、其他请求头或正文。事件不代表服务器接受请求。暂不关联进程或响应，不解析 HTTPS。

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"netmonitor/internal/buildinfo"
 	"netmonitor/internal/collector"
 	"netmonitor/internal/pipeline"
@@ -36,6 +37,21 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 	}
 	loss := &collector.LossCounters{}
 	ctx = collector.WithLossCounters(ctx, loss)
+	httpPreview := os.Getenv("NETMONITOR_HTTP_PREVIEW") == "1"
+	if u, err := url.Parse(opts.ServerURL); httpPreview && err == nil && u.Scheme == "http" && (u.Port() == "" || u.Port() == "80") {
+		httpPreview = false
+		logger.Warn("管理端使用明文 80 端口，停用 HTTP 预览以避免递归上报")
+	}
+	if httpPreview {
+		ctx = collector.WithHTTPPreview(ctx, func(event collector.HTTPPreview) error {
+			err := client.Emit(event)
+			if errors.Is(err, pipeline.ErrCapacity) {
+				dropped.Add(1)
+				return nil
+			}
+			return err
+		})
+	}
 	dnsDone := make(chan struct{})
 	go func() {
 		defer close(dnsDone)
@@ -94,7 +110,8 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 		var interfaces interfaceSampler
 		var tcp, udp, udp6 protocolSampler
 		for {
-			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "dns_capture_active": dnsActive.Load(), "limitations": []string{"UDP 含套接字快照和观察到的通信；DNS 支持 UDP 53，HTTP/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
+			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "dns_capture_active": dnsActive.Load(), "limitations": []string{"UDP 含套接字快照和观察到的通信；DNS 支持 UDP 53，HTTP 预览仅 IPv4 80 首请求，HTTPS/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
+			meta["http_preview_active"] = httpPreview && dnsActive.Load()
 			queue := client.QueueStats()
 			meta["queued_events"] = queue.Events
 			meta["queue_bytes"] = queue.Bytes

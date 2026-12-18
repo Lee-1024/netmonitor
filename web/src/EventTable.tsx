@@ -14,6 +14,7 @@ export function EventTable({ rows, onInspect }: { rows: EventRow[]; onInspect: (
       {title: '本地 / 来源', render: (_, {row, fields}) => display(row.kind === 'dns_packet' ? fields.dns_source : fields.local_endpoint)},
       {title: '对端 / 目的', render: (_, {row, fields}) => display(row.kind === 'dns_packet' ? fields.dns_destination : fields.remote_endpoint)},
       {title: '摘要', render: (_, {row, fields}) => {
+        if (row.kind === 'http_request') return [display(fields.http_method), display(fields.http_host)].join(' · ');
         if (row.kind === 'dns_packet') return [fields.dns_detail, fields.dns_transaction == null ? '' : 'DNS ID ' + fields.dns_transaction].filter(Boolean).join(' · ') || '—';
         if (row.kind === 'udp_flow') return [fields.udp_direction, display(fields.udp_datagrams) + ' 个数据报', display(fields.udp_bytes) + ' B', fields.udp_owners].filter(Boolean).join(' · ');
         const payload = row.payload as Record<string, unknown> | undefined;

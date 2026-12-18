@@ -20,7 +20,13 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 		return fmt.Errorf("打开 DNS 采集套接字: %w", err)
 	}
 	defer unix.Close(fd)
-	code, err := bpf.Assemble(udpFilter)
+	emitHTTP, _ := ctx.Value(httpSinkKey{}).(func(HTTPPreview) error)
+	program := udpFilter
+	var tracker httpTracker
+	if emitHTTP != nil {
+		program = httpUDPFilter()
+	}
+	code, err := bpf.Assemble(program)
 	if err != nil {
 		return err
 	}
@@ -63,6 +69,7 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 	for ctx.Err() == nil {
 		if now := time.Now(); !now.Before(nextFlush) {
 			readDrops()
+			tracker.expire(now)
 			if err := flows.flushExpired(now, emitFlow); err != nil {
 				return err
 			}
@@ -87,6 +94,14 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 		}
 		link, ok := address.(*unix.SockaddrLinklayer)
 		if !ok || (link.Hatype == unix.ARPHRD_LOOPBACK && link.Pkttype == unix.PACKET_OUTGOING) {
+			continue
+		}
+		if emitHTTP != nil && n >= 20 && buffer[0]>>4 == 4 && buffer[9] == 6 {
+			if request := tracker.observe(buffer[:n], int(link.Ifindex), time.Now()); request != nil {
+				if err := emitHTTP(*request); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		if packet, ok := decodeUDPPacket(buffer[:n]); ok {
