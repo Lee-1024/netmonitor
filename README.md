@@ -110,6 +110,8 @@ docs/ 保留本地不再跟踪，旧历史仍含早期文档；没有重写历�
 
 ### 明文 HTTP 首请求预览
 
+同机测试在仓库根目录执行 `sudo env NETMONITOR_HTTP_PREVIEW=1 bash deploy/start.sh`。脚本直接启动 Agent，无需创建 agent.env。详见[启动和验证步骤](deploy/README.md#同机测试开启-http-首请求预览)。
+
 受管 Linux Agent 默认关闭。设置环境变量 `NETMONITOR_HTTP_PREVIEW=1` 并重启 Agent，在事件列表选择“HTTP 首请求”。管理端使用明文 HTTP 80 端口时自动停用，避免递归上报。心跳字段为 `http_preview_active`。
 
 与 UDP 共用采集套接字，启用后可能增加丢包。仅识别 IPv4 目的端口 80、观测到 SYN 且首个 HTTP/1.x 请求头完整的连接。最多跟踪 1024 条，每条上限 8 KiB、10 秒。缺包、乱序、超限时可能没有事件。只上报方法、Host、来源、目的和时间，不保存路径、查询参数、其他请求头或正文。事件不代表服务器接受请求。暂不关联进程或响应，不解析 HTTPS。

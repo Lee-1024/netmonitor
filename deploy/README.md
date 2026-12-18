@@ -28,6 +28,20 @@ sudo ./agent --run --server https://monitor.example.internal --host-id linux-01 
 
 `deploy/start.sh` 用于同机开发测试。生产服务各自按上述方式启动。
 
+#### 同机测试开启 HTTP 首请求预览
+
+脚本直接编译并启动管理端和 Agent，子进程继承脚本环境变量。无需创建 systemd 使用的 `/etc/netmonitor/agent.env`，也无需修改服务端 YAML。
+
+按 Ctrl+C 停止旧脚本，在仓库根目录执行下列命令。如果原命令在脚本名后带有主机地址，请保留该参数。
+
+```bash
+sudo env NETMONITOR_HTTP_PREVIEW=1 bash deploy/start.sh
+```
+
+已登录 root 时可用 `NETMONITOR_HTTP_PREVIEW=1 bash deploy/start.sh`。开关仅对本次启动有效，恢复原命令启动即可关闭。
+
+等待 Agent 启动后，在同机另一个终端执行 `curl -4 --http1.1 --noproxy '*' http://example.com/`。在「事件列表」选择「HTTP 首请求」，检索 `example.com`，预期看到 GET 和 Host。仅支持 IPv4 明文 80 端口的第一条请求。若管理端自身使用明文 80 端口，Agent 会停用预览并输出警告。
+
 同时设置 `NETMONITOR_POSTGRES_DSN` 和 `NETMONITOR_CLICKHOUSE_DSN` 后，通过原启动脚本启动双库模式。DSN 示例为 `postgres://user:password@pg:5432/netmonitor?sslmode=require` 和 `clickhouse://user:password@ch:9000/netmonitor`。请通过私有环境配置注入真实密码。数据库需预先创建，账号需有建表及对应读写权限。
 
 ClickHouse 事件按 UTC 接收日期分区。示例按接收时间保留 30 天，到期后退出查询范围，由 TTL 后台合并删除。已经建表的部署修改保留期时，需要同步更新现有表的 TTL。PostgreSQL 保留事件标识和投递状态供重试去重。原 SQLite 数据需另行迁移。
