@@ -146,7 +146,13 @@ func (p *Platform) queryEvents(ctx context.Context, bounds [2]time.Time, filters
 		args = append(args, before)
 	}
 	if domain := filters["dns_domain"]; domain != "" {
-		if p.analytics != nil {
+		if filters["kind"] == "connection_summary" {
+			if p.analytics != nil {
+				query += " AND arrayExists(candidate -> JSONExtractString(candidate, 'domain') = ?, JSONExtractArrayRaw(payload, 'dns_candidates'))"
+			} else {
+				query += " AND EXISTS (SELECT 1 FROM json_each(payload, '$.dns_candidates') AS candidate WHERE CASE WHEN candidate.type = 'object' THEN json_extract(candidate.value, '$.domain') = ? ELSE 0 END)"
+			}
+		} else if p.analytics != nil {
 			query += " AND arrayExists(question -> lower(replaceRegexpOne(JSONExtractString(question, 'name'), '[.]$', '')) = ?, JSONExtractArrayRaw(payload, 'questions'))"
 		} else {
 			query += " AND EXISTS (SELECT 1 FROM json_each(payload, '$.questions') AS question WHERE lower(rtrim(json_extract(question.value, '$.name'), '.')) = ?)"

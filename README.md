@@ -103,3 +103,7 @@ go run ./cmd/release --binary artifacts/agent-0.1.1-amd64 --private-key-file sec
 关键逻辑使用中文注释。Agent/Server JSON 日志写 stderr，调试事件写 stdout；不记录凭据或请求正文。systemd 部署使用 journald。
 
 docs/ 保留本地不再跟踪，旧历史仍含早期文档；没有重写历史。远程推送由维护者自行操作。
+
+### 按 DNS 候选域名查询连接
+
+在连接页输入完整域名，或请求 `GET /api/v1/events?kind=connection_summary&dns_domain=example.com`。查询忽略输入的大小写和末尾的点，匹配连接摘要保存的任一候选。多个域名可共享 IP，匹配仅表示存在解析证据。省略 kind 时仍查询 DNS 报文。

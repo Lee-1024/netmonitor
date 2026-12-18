@@ -63,6 +63,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
   const [process, setProcess] = useState('');
   const processKey = /^[a-f0-9]{64}$/i.test(process.trim()) ? process.trim() : '';
   const [direction, setDirection] = useState('');
+  const [domain, setDomain] = useState('');
   const [outcome, setOutcome] = useState('');
   const [pagesSeen, setPagesSeen] = useState(['']);
   const cursor = pagesSeen.at(-1) ?? '';
@@ -81,7 +82,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
       kind: mode === 'udp' ? 'udp_snapshot' : mode === 'services' ? 'tcp_snapshot' : 'connection_summary',
       host_id: host, limit: mode === 'connections' ? '100' : '500', before: cursor, ...range,
       process: processKey ? '' : process.trim(), process_key: processKey, direction,
-      tcp_outcome: outcome,
+      tcp_outcome: outcome, dns_domain: mode === 'connections' ? domain.trim() : '',
     });
     if (mode === 'services') params.set('state', 'listen');
     const path = mode === 'trends' ? 'connection-trends?' + new URLSearchParams({host_id: host, window_hours: windowHours}) : 'events?' + params;
@@ -93,7 +94,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
     return () => controller.abort();
     // credential 变化时重新加载，request 闭包随父页面渲染重建。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, host, process, direction, outcome, cursor, revision, credential, windowHours, range]);
+  }, [mode, host, process, direction, outcome, domain, cursor, revision, credential, windowHours, range]);
 
   const items = data && 'items' in data ? data.items : [];
   return <section className="panel">
@@ -105,6 +106,9 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
  options={[{value: "1", label: "最近 1 小时"}, {value: "6", label: "最近 6 小时"}, {value: "24", label: "最近 24 小时"}]}/></label>}{mode === 'connections' && <>
         <label className="field-text">进程名、PID 或进程标识<Input type="search" maxLength={64} value={process} onChange={e => {
           setProcess(e.target.value); setPagesSeen(['']);
+        }}/></label>
+        <label className="field-text">DNS 候选域名<Input type="search" placeholder="完整域名" maxLength={254} value={domain} onChange={e => {
+          setDomain(e.target.value); setPagesSeen(['']);
         }}/></label>
         <label className="field-compact">方向<Select aria-label="方向" value={direction} onChange={value => {setDirection(value); setPagesSeen(['']);}}
  options={[{value: "", label: "全部方向"}, {value: "out", label: "出站"}, {value: "in", label: "入站"}, {value: "unknown", label: "未识别"}]}/></label>

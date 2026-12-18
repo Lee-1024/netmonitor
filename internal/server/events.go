@@ -100,9 +100,9 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "DNS 域名或报文类型无效"})
 		return
 	}
-	if domain != "" || dnsPhase != "" {
+	if dnsPhase != "" || (domain != "" && kind != "connection_summary") {
 		if kind != "" && kind != "dns_packet" {
-			writeJSON(w, 400, map[string]string{"error": "DNS 筛选须用于 DNS 事件"})
+			writeJSON(w, 400, map[string]string{"error": "域名筛选仅支持 DNS 报文和连接摘要，报文类型仅支持 DNS 报文"})
 			return
 		}
 		kind = "dns_packet"
