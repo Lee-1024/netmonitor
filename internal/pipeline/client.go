@@ -29,14 +29,15 @@ type Options struct {
 	AllowInsecure                                           bool
 }
 type Client struct {
-	queuedBytes int64
-	opts        Options
-	token       string
-	http        *http.Client
-	mu          sync.Mutex
-	closed      bool
-	logger      *slog.Logger
-	unlock      func() error
+	queuedBytes  int64
+	queuedEvents int
+	opts         Options
+	token        string
+	http         *http.Client
+	mu           sync.Mutex
+	closed       bool
+	logger       *slog.Logger
+	unlock       func() error
 }
 
 func New(o Options, l *slog.Logger) (*Client, error) {
@@ -101,6 +102,9 @@ func New(o Options, l *slog.Logger) (*Client, error) {
 		if err != nil {
 			_ = unlock()
 			return nil, err
+		}
+		if filepath.Ext(entry.Name()) == ".json" {
+			c.queuedEvents++
 		}
 		c.queuedBytes += info.Size()
 	}
@@ -172,6 +176,7 @@ func (c *Client) Emit(v any) error {
 	if e = os.Rename(name, filepath.Join(c.opts.SpoolDir, fmt.Sprintf("%020d-%s.json", time.Now().UnixNano(), hex.EncodeToString(id[:])))); e != nil {
 		return e
 	}
+	c.queuedEvents++
 	c.queuedBytes += int64(len(b))
 	return c.syncDir()
 }
@@ -307,6 +312,7 @@ func (c *Client) send(ctx context.Context) error {
 			if err = os.Remove(path); err != nil {
 				break
 			}
+			c.queuedEvents--
 			c.queuedBytes -= fileSizes[i]
 		}
 		syncErr := c.syncDir()
@@ -350,4 +356,16 @@ func (c *Client) Heartbeat(ctx context.Context, metadata any) error {
 		return e
 	}
 	return c.post(ctx, "/api/v1/agent/heartbeat", b, 0)
+}
+
+type QueueStats struct {
+	Events       int
+	Bytes, Limit int64
+}
+
+// QueueStats 返回与入队容量检查口径一致的快照，包含队列元数据开销。
+func (c *Client) QueueStats() QueueStats {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return QueueStats{Events: c.queuedEvents, Bytes: c.queuedBytes, Limit: c.opts.MaxSpoolBytes}
 }

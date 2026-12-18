@@ -65,9 +65,27 @@ func TestDurableRetry(t *testing.T) {
 	if len(files) != 2 {
 		t.Fatal("未确认的批次必须保留")
 	}
+	before := c.QueueStats()
+	if before.Events != 2 || before.Bytes <= 0 || before.Limit < before.Bytes {
+		t.Fatal(before)
+	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	c, e = New(c.opts, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer c.Close()
+	if got := c.QueueStats(); got != before {
+		t.Fatalf("restart: %+v, want %+v", got, before)
+	}
 	ack = `{"accepted":2}`
 	if e = c.send(context.Background()); e != nil {
 		t.Fatal(e)
+	}
+	if got := c.QueueStats(); got.Events != 0 || got.Bytes >= before.Bytes {
+		t.Fatal(got)
 	}
 	if bodies[0] != bodies[1] {
 		t.Fatal("retry changed ID or payload")

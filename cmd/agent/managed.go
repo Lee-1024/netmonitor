@@ -95,6 +95,10 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 		var tcp, udp, udp6 protocolSampler
 		for {
 			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "dns_capture_active": dnsActive.Load(), "limitations": []string{"UDP 含套接字快照和观察到的通信；DNS 支持 UDP 53，HTTP/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
+			queue := client.QueueStats()
+			meta["queued_events"] = queue.Events
+			meta["queue_bytes"] = queue.Bytes
+			meta["queue_limit_bytes"] = queue.Limit
 			meta["tcp_state_lost_samples"] = loss.TCPState.Load()
 			meta["udp_flow_overflow_datagrams"] = loss.UDPFlowOverflow.Load()
 			if dnsActive.Load() && loss.UDPSocketStatsAvailable.Load() {
