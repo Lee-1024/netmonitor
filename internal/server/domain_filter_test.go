@@ -15,6 +15,7 @@ func TestConnectionDNSDomain(t *testing.T) {
 	}
 	defer p.Close()
 	if err = p.storeEvents(t.Context(), "host", []eventInput{
+		{ID: "http", Kind: "connection_summary", Payload: json.RawMessage(`{"http_host":"www.baidu.com"}`)},
 		{ID: "tcp", Kind: "connection_summary", Payload: json.RawMessage(`{"dns_candidates":[{"domain":"shared.test"},{"domain":"example.com"}]}`)},
 		{ID: "dns", Kind: "dns_packet", Payload: json.RawMessage(`{"questions":[{"name":"example.com."}]}`)},
 	}); err != nil {
@@ -25,6 +26,7 @@ func TestConnectionDNSDomain(t *testing.T) {
 		status, count int
 	}{
 		{"kind=connection_summary&dns_domain=Example.COM.", 200, 1},
+		{"kind=connection_summary&dns_domain=baidu&dns_match=contains", 200, 1},
 		{"kind=connection_summary&dns_domain=shared.test", 200, 1},
 		{"kind=connection_summary&dns_domain=AMP&dns_match=contains", 200, 1},
 		{"kind=connection_summary&dns_domain=zzz&dns_match=contains", 200, 0},

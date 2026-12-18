@@ -98,6 +98,10 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 		}
 		if emitHTTP != nil && n >= 20 && buffer[0]>>4 == 4 && buffer[9] == 6 {
 			if request := tracker.observe(buffer[:n], int(link.Ifindex), time.Now()); request != nil {
+				var stamp unix.Timespec
+				if hosts, ok := ctx.Value(hostCacheKey{}).(*hostCache); ok && unix.ClockGettime(unix.CLOCK_MONOTONIC, &stamp) == nil {
+					hosts.record(*request, uint64(stamp.Nano()))
+				}
 				if err := emitHTTP(*request); err != nil {
 					return err
 				}

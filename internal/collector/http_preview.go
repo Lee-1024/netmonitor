@@ -22,6 +22,7 @@ type HTTPPreview struct {
 type httpSinkKey struct{}
 
 func WithHTTPPreview(ctx context.Context, emit func(HTTPPreview) error) context.Context {
+	ctx = context.WithValue(ctx, hostCacheKey{}, newHostCache())
 	return context.WithValue(ctx, httpSinkKey{}, emit)
 }
 

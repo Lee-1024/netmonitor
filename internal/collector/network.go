@@ -44,6 +44,7 @@ func WatchNetwork(ctx context.Context, logger *slog.Logger, filter TCPFilter, em
 	var mu sync.Mutex
 	var emitted uint64
 	summaries := newSummaryCache(65536)
+	summaries.http, _ = ctx.Value(hostCacheKey{}).(*hostCache)
 	summaries.dns, _ = ctx.Value(dnsCacheKey{}).(*DNSCache)
 	var generation uint64
 	send := func(event any) error {

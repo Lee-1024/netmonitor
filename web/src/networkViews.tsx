@@ -108,7 +108,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
         <label className="field-text">进程名、PID 或进程标识<Input type="search" maxLength={64} value={process} onChange={e => {
           setProcess(e.target.value); setPagesSeen(['']);
         }}/></label>
-        <label className="field-text">DNS 候选域名<Input type="search" placeholder="域名或关键词，如 baidu" maxLength={254} value={domain} onChange={e => {
+        <label className="field-text">DNS 或 HTTP Host<Input type="search" placeholder="域名或关键词，如 baidu" maxLength={254} value={domain} onChange={e => {
           setDomain(e.target.value); setPagesSeen(['']);
         }}/></label>
         <label className="field-compact">方向<Select aria-label="方向" value={direction} onChange={value => {setDirection(value); setPagesSeen(['']);}}
@@ -158,6 +158,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
             ...(mode === 'udp' ? [{title: '已关联对端', render: (_: unknown, {payload}: typeof items[number]) => payload.state === 'connected' ? show(payload.remote) : '—'}] : []),
             ...(mode === 'connections' ? [
               {title: '对端', render: (_: unknown, {payload}: typeof items[number]) => show(payload.remote)},
+              {title: 'HTTP Host', render: (_: unknown, {payload}: typeof items[number]) => show(payload.http_host)},
               {title: 'DNS 候选域名', render: (_: unknown, {payload}: typeof items[number]) =>
                 Array.isArray(payload.dns_candidates) ? payload.dns_candidates.map(candidate => candidate?.domain).filter(name => typeof name === 'string').join('、') || '—' : '—'},
               {title: '方向', render: (_: unknown, {payload}: typeof items[number]) => payload.initiator ? '出站' : payload.receiver ? '入站' : '未识别'},
