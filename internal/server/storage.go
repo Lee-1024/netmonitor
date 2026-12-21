@@ -124,6 +124,18 @@ func (p *Platform) insertExternal(ctx context.Context, host string, events []eve
 	stage := "postgres_identity"
 	stageStarted := started
 	defer func() {
+		elapsed := uint64(time.Since(started).Milliseconds())
+		p.ingestBatches.Add(1)
+		p.ingestTotalMS.Add(elapsed)
+		for {
+			old := p.ingestMaxMS.Load()
+			if elapsed <= old || p.ingestMaxMS.CompareAndSwap(old, elapsed) {
+				break
+			}
+		}
+		if elapsed >= 2000 {
+			p.ingestSlow.Add(1)
+		}
 		if resultErr != nil || time.Since(started) >= 2*time.Second {
 			message := "事件入库耗时较长"
 			level := slog.LevelWarn
