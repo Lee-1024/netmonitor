@@ -38,7 +38,9 @@ func (p *Platform) eventExpiry() string {
 }
 
 func (p *Platform) liveEvents() string {
-	return "netmonitor_events FINAL WHERE " + p.eventExpiry() + " > now()"
+	// 查询路径不强制 FINAL。事件身份在 PostgreSQL 中幂等，FINAL 会让
+	// ReplacingMergeTree 在每次列表查询时执行昂贵的合并去重。
+	return "netmonitor_events WHERE " + p.eventExpiry() + " > now()"
 }
 
 func (p *Platform) openExternal() error {
