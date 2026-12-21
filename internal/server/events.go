@@ -93,6 +93,10 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "搜索条件过长"})
 		return
 	}
+	if q != "" && !bounds[0].IsZero() && bounds[1].Sub(bounds[0]) > 24*time.Hour {
+		writeJSON(w, 400, map[string]string{"error": "关键词搜索时间范围最多 24 小时，请先缩小时间范围"})
+		return
+	}
 	ports := map[string]string{}
 	for _, side := range []string{"local", "remote"} {
 		if raw := r.URL.Query().Get(side + "_port"); raw != "" {
