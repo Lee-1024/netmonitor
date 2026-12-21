@@ -1,5 +1,7 @@
 # Netmonitor — 0.1 TCP 闭环试用版
 
+[开发进度、验收清单与验证记录](DEVELOPMENT.md)
+
 Go Agent → 持久队列 → Go 管理平台 → React + TypeScript 控制台。此版前端使用 Vite 静态构建，由 Go 提供页面，部署端无需 Node.js。
 
 ## 当前范围
