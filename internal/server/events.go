@@ -193,7 +193,10 @@ func (p *Platform) stats(w http.ResponseWriter, r *http.Request) {
 	var hosts, events int64
 	var last string
 	dbStats := p.db.Stats()
-	pool := map[string]any{"postgres_open": dbStats.OpenConnections, "postgres_in_use": dbStats.InUse, "postgres_idle": dbStats.Idle, "postgres_wait_count": dbStats.WaitCount, "postgres_wait_duration_ms": dbStats.WaitDuration.Milliseconds(), "ingest_batches": p.ingestBatches.Load(), "ingest_slow_batches": p.ingestSlow.Load(), "ingest_total_ms": p.ingestTotalMS.Load(), "ingest_max_ms": p.ingestMaxMS.Load()}
+	p.ingestStageMu.RLock()
+	lastStage, lastStageMS := p.ingestLastStage, p.ingestLastStageMS
+	p.ingestStageMu.RUnlock()
+	pool := map[string]any{"postgres_open": dbStats.OpenConnections, "postgres_in_use": dbStats.InUse, "postgres_idle": dbStats.Idle, "postgres_wait_count": dbStats.WaitCount, "postgres_wait_duration_ms": dbStats.WaitDuration.Milliseconds(), "ingest_batches": p.ingestBatches.Load(), "ingest_slow_batches": p.ingestSlow.Load(), "ingest_total_ms": p.ingestTotalMS.Load(), "ingest_max_ms": p.ingestMaxMS.Load(), "ingest_last_stage": lastStage, "ingest_last_stage_ms": lastStageMS}
 	if p.analytics != nil {
 		s := p.analytics.Stats()
 		pool["clickhouse_open"] = s.OpenConnections

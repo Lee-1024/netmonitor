@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -29,16 +30,19 @@ type PlatformOptions struct {
 	MaxEvents                                                                                          int
 }
 type Platform struct {
-	ingestBatches atomic.Uint64
-	ingestSlow    atomic.Uint64
-	ingestTotalMS atomic.Uint64
-	ingestMaxMS   atomic.Uint64
-	ingestSlots   chan struct{}
-	loginSlots    chan struct{}
-	analytics     *sql.DB
-	db            *sql.DB
-	opts          PlatformOptions
-	logger        *slog.Logger
+	ingestBatches     atomic.Uint64
+	ingestSlow        atomic.Uint64
+	ingestTotalMS     atomic.Uint64
+	ingestMaxMS       atomic.Uint64
+	ingestStageMu     sync.RWMutex
+	ingestLastStage   string
+	ingestLastStageMS int64
+	ingestSlots       chan struct{}
+	loginSlots        chan struct{}
+	analytics         *sql.DB
+	db                *sql.DB
+	opts              PlatformOptions
+	logger            *slog.Logger
 }
 
 // OpenPlatform 使用 SQLite WAL + FULL 同步提供初版持久化。接口隔离便于后续迁移集中存储。

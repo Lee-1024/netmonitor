@@ -136,6 +136,10 @@ func (p *Platform) insertExternal(ctx context.Context, host string, events []eve
 		if elapsed >= 2000 {
 			p.ingestSlow.Add(1)
 		}
+		p.ingestStageMu.Lock()
+		p.ingestLastStage = stage
+		p.ingestLastStageMS = time.Since(stageStarted).Milliseconds()
+		p.ingestStageMu.Unlock()
 		if resultErr != nil || time.Since(started) >= 2*time.Second {
 			message := "事件入库耗时较长"
 			level := slog.LevelWarn
