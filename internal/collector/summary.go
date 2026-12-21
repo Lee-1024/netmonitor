@@ -78,10 +78,11 @@ func (c *summaryCache) Apply(e TCPStateEvent) *ConnectionSummary {
 		copy := *e.Receiver
 		entry.s.Receiver = &copy
 	}
-	if e.NewState == "established" && !entry.established {
+	// 离开 established 也证明曾建立，但只有进入时的时间戳能计算握手耗时。
+	if (e.NewState == "established" || e.OldState == "established") && !entry.established {
 		entry.established = true
 		entry.s.Outcome = "established_observed"
-		if entry.started {
+		if entry.started && e.NewState == "established" {
 			duration := e.KernelNS - entry.s.FirstNS
 			entry.s.ConnectDurationNS = &duration
 		}

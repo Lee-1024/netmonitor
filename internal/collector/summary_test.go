@@ -43,3 +43,16 @@ func TestPartialSummaryAndBounds(t *testing.T) {
 		t.Fatal("重置失败")
 	}
 }
+
+func TestEstablishedOnExitWithoutHandshakeDuration(t *testing.T) {
+	c := newSummaryCache(2)
+	e := TCPStateEvent{SocketToken: "a", KernelNS: 100, OldState: "close", NewState: "syn_sent"}
+	c.Apply(e)
+	e.KernelNS = 190
+	e.OldState = "established"
+	e.NewState = "close"
+	got := c.Apply(e)
+	if got.Outcome != "established_observed" || got.ConnectDurationNS != nil {
+		t.Fatalf("离开 established 不能推算握手耗时: %+v", got)
+	}
+}

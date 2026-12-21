@@ -46,3 +46,58 @@ func TestRunCollectorsUnexpectedStop(t *testing.T) {
 		t.Fatal("意外退出不能伪报成功")
 	}
 }
+
+func TestDelayedHostSummary(t *testing.T) {
+	hosts := newHostCache()
+	queue := make(summaryQueue, 1)
+	s := &ConnectionSummary{Local: "10.0.0.1:34714", Remote: "10.0.0.2:80", FirstNS: 100, LastNS: 200}
+	if !queue.deferHTTP(s) || queue.deferHTTP(s) {
+		t.Fatal("满队列应立即回退")
+	}
+	hosts.record(HTTPPreview{Source: s.Local, Destination: s.Remote, Host: "example.org", Method: "GET"}, 170)
+	close(queue)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	count := 0
+	err := queue.flush(ctx, hosts, func(v any) error { count++; return nil })
+	if err != nil || count != 1 || s.HTTPHost != "example.org" || s.HTTPMethod != "GET" {
+		t.Fatal(count, s, err)
+	}
+}
+
+func TestDelayedHostEligibility(t *testing.T) {
+	q := make(summaryQueue, 4)
+	for _, s := range []ConnectionSummary{{Remote: "10.0.0.1:443"}, {Remote: "10.0.0.1:80", Partial: true}, {Remote: "10.0.0.1:80", HTTPHost: "test"}} {
+		if q.deferHTTP(&s) {
+			t.Fatal(s)
+		}
+	}
+}
+
+func TestPendingSummaryEmitsWhileRunning(t *testing.T) {
+	q := make(summaryQueue, 1)
+	s := &ConnectionSummary{Local: "10.0.0.1:47562", Remote: "10.0.0.2:80", FirstNS: 100, LastNS: 200}
+	q.deferHTTP(s)
+	hosts := newHostCache()
+	hosts.record(HTTPPreview{Source: s.Local, Destination: s.Remote, Host: "other.example", Method: "POST"}, 201)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	sent := make(chan ConnectionSummary, 1)
+	go func() { done <- q.flush(ctx, hosts, func(v any) error { sent <- *v.(*ConnectionSummary); return nil }) }()
+	defer func() {
+		close(q)
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	select {
+	case got := <-sent:
+		if got.HTTPHost != "" || got.HTTPMethod != "" || ctx.Err() != nil {
+			t.Fatal(got)
+		}
+	case <-ctx.Done():
+		t.Fatal("队列未按期发送")
+	}
+}

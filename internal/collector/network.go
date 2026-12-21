@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
+	"time"
 )
 
 // runCollectors 将多个阻塞采集器作为一组管理：一个失败，取消其余并等待资源释放。
@@ -46,6 +48,10 @@ func WatchNetwork(ctx context.Context, logger *slog.Logger, filter TCPFilter, em
 	summaries := newSummaryCache(65536)
 	summaries.http, _ = ctx.Value(hostCacheKey{}).(*hostCache)
 	summaries.dns, _ = ctx.Value(dnsCacheKey{}).(*DNSCache)
+	var pending summaryQueue
+	if summaries.http != nil {
+		pending = make(summaryQueue, 1024)
+	}
 	var generation uint64
 	send := func(event any) error {
 		mu.Lock()
@@ -62,6 +68,9 @@ func WatchNetwork(ctx context.Context, logger *slog.Logger, filter TCPFilter, em
 	}()
 	return runCollectors(ctx,
 		func(c context.Context) error {
+			if pending != nil {
+				defer close(pending)
+			}
 			err := WatchTCPStates(c, logger, func(event TCPStateEvent) error {
 				if current := session.lossGeneration(); current != generation {
 					summaries.Reset()
@@ -80,6 +89,9 @@ func WatchNetwork(ctx context.Context, logger *slog.Logger, filter TCPFilter, em
 					if summaries.http != nil && !summary.Partial && summary.HTTPHost == "" {
 						summary.HTTPHost, summary.HTTPMethod = summaries.http.take(summary.Local, summary.Remote, summary.FirstNS, summary.LastNS)
 					}
+					if pending.deferHTTP(summary) {
+						return nil
+					}
 					return send(summary)
 				}
 				return nil
@@ -88,6 +100,9 @@ func WatchNetwork(ctx context.Context, logger *slog.Logger, filter TCPFilter, em
 				return fmt.Errorf("tcp_state: %w", err)
 			}
 			return nil
+		},
+		func(c context.Context) error {
+			return pending.flush(c, summaries.http, send)
 		},
 		func(c context.Context) error {
 			err := WatchTCPAccepts(c, logger, func(event TCPAcceptEvent) error {
@@ -103,4 +118,46 @@ func WatchNetwork(ctx context.Context, logger *slog.Logger, filter TCPFilter, em
 			return nil
 		},
 	)
+}
+
+type pendingSummary struct {
+	summary  *ConnectionSummary
+	deadline time.Time
+}
+type summaryQueue chan pendingSummary
+
+// 只延后缺少 HTTP 证据的出站 80 端口摘要。队列满时直接发送，避免阻塞 TCP 采集。
+func (q summaryQueue) deferHTTP(s *ConnectionSummary) bool {
+	if q == nil || s.Partial || s.HTTPHost != "" || !strings.HasSuffix(s.Remote, ":80") {
+		return false
+	}
+	select {
+	case q <- pendingSummary{s, time.Now().Add(250 * time.Millisecond)}:
+		return true
+	default:
+		return false
+	}
+}
+
+func (q summaryQueue) flush(ctx context.Context, hosts *hostCache, send func(any) error) error {
+	if q != nil {
+		for item := range q {
+			if wait := time.Until(item.deadline); wait > 0 && ctx.Err() == nil {
+				timer := time.NewTimer(wait)
+				select {
+				case <-timer.C:
+				case <-ctx.Done():
+					timer.Stop()
+				}
+			}
+			s := item.summary
+			s.HTTPHost, s.HTTPMethod = hosts.take(s.Local, s.Remote, s.FirstNS, s.LastNS)
+			if err := send(s); err != nil {
+				return err
+			}
+		}
+	}
+	// 由 TCP 生产者返回原始错误，避免将队列正常关闭报告为采集故障。
+	<-ctx.Done()
+	return nil
 }
