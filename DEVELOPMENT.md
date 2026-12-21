@@ -1,6 +1,6 @@
 # Netmonitor 开发与验收台账
 
-核对日期 2026-12-21，代码基线 `0ddbbc0`。按 2026-12-04 系统设计第 4–9、12 节及本地 docs/development 下的 roadmap.md、acceptance.md 编号核对。原 docs 目录被 Git 忽略，本表保留编号及验收条件，随代码提交。
+核对日期 2026-12-21，代码基线 `bec0830`。按 2026-12-04 系统设计第 4–9、12 节及本地 docs/development 下的 roadmap.md、acceptance.md 编号核对。原 docs 目录被 Git 忽略，本表保留编号及验收条件，随代码提交。
 
 **阶段一仍在开发，尚未通过发布验收。** 37 个工作包中 2 项完成、29 项部分完成、6 项待开发。工作包大小不同，数量不能换算为完成百分比。完成按整个工作包判定，部分完成表示已有实现或验证入口，待开发表示未找到对应实现。
 
@@ -21,7 +21,7 @@
 | F05 | 增加持续检查 | 部分完成 | .github/workflows/check.yml 有 Go、race、构建和脚本检查 | 补前端自动测试与特权测试流水线 |
 | C01 | 能力探测与模块状态 | 部分完成 | internal/collector/features_linux.go、environment.go | 按模块汇报真实挂载结果和降级影响 |
 | C02 | 进程生命周期 | 部分完成 | 37e3e99 身份键和快照归属 | 补全启动、退出、父进程链与受管接入 |
-| C03 | TCP 生命周期 | 部分完成 | internal/collector/summary.go、session.go | 实测短连接乱序、失败和共享 FD，复查建立状态缺失 |
+| C03 | TCP 生命周期 | 部分完成 | bec0830 识别进入和离开 established 的状态证据 | 实测短连接乱序、失败和共享 FD，复查建立状态缺失 |
 | C04 | UDP、IPv6 与命名空间 | 部分完成 | e9c8c60、e8f64aa UDP 时间窗和进程候选 | 补网络命名空间隔离及 IPv6 边界验证 |
 | C05 | 流量及补充包视角 | 部分完成 | 9a65eec TCP 字节和主机网卡计数 | 补重传、分桶和基准对账 |
 | C06 | DNS 与域名证据 | 部分完成 | 8022e9c UDP 53、TTL、CNAME、本机解析器 | 补 TCP DNS、超时和置信度 |
@@ -43,7 +43,7 @@
 | V01 | 兼容矩阵及安装测试 | 部分完成 | deploy/acceptance.sh 提供部分验证入口 | 建立完整内核和架构矩阵 |
 | V02 | 故障与容量测试 | 部分完成 | 队列重试与恢复单测 | 实测断网、磁盘满、压测和容量边界 |
 | V03 | 发布与运维说明 | 部分完成 | README.md 与 deploy/README.md | 补备份恢复、故障演练与发布证据 |
-| P01 | 明文 HTTP/1 重组与解析 | 部分完成 | d504242、ee9e6b6、0ddbbc0 首请求及连接关联 | 补复用、响应、状态码、耗时及截断诊断 |
+| P01 | 明文 HTTP/1 重组与解析 | 部分完成 | d504242、ee9e6b6、0ddbbc0、bec0830 首请求及延迟关联 | 补复用、响应、状态码、耗时及截断诊断 |
 | P02 | HTTP/2 与 gRPC | 待开发 | — | HTTP/2、HPACK、多路复用与流式 gRPC |
 | P03 | 网络质量 | 部分完成 | internal/collector/summary.go 连接建立耗时 | 补 RTT、重传和 reset 分类 |
 | P04 | 请求页面与拓扑 | 部分完成 | web/src/EventTable.tsx 与 networkViews.tsx 展示首请求 | 补请求分析页、拓扑及代理证据 |
@@ -74,6 +74,9 @@
 | L701 | HTTP 拆包、HTTP/2 多路、流式 gRPC | 关联正确、状态区分、不完整显式标记 | 待验收 |
 
 ## 变更与验证记录
+
+- 2026-12-21 · bec0830 · C03/P01/NET01。离开 ESTABLISHED 可确认曾建立，缺少进入时间时不计算握手耗时。开启预览后，已观察到主动发起、目的端口 80 且缺少 Host 的摘要延后 250 ms 补查，最多排队 1024 条。满时直接发送，关闭时排空。只匹配连接生命周期内的请求。更晚到达的证据仍可能遗漏。
+- 本轮 Windows 通过 go test -count=1 ./...、go vet ./...、go build ./... 和 Linux amd64/arm64 Agent 交叉编译。summary_test.go、network_test.go 覆盖退出状态、延迟匹配、队列容量、取消排空与时间边界。实机及竞态测试待执行，NET01 继续待验收。
 
 - 2026-12-21 · 0ddbbc0 · P01/U03。连接摘要新增 `http_method`，连接列表显示首请求方法和 Host，历史记录可单独显示 Host。测试见 internal/collector/http_host_test.go。仅覆盖启用预览的 IPv4 明文 80 端口首请求，摘要发出后到达的事件不会回填。
 - 同日 Windows 工作区通过 `go test -count=1 ./...`、`go vet ./...`、`go build ./...`、web 目录 `npm run build`（有大包警告）。设置 GOOS=linux、CGO_ENABLED=0，分别以 GOARCH=amd64 和 arm64 构建 ./cmd/agent 通过。未运行 Linux 探针、浏览器交互、双库集成、竞态或升级演练。
