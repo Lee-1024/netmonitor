@@ -24,6 +24,7 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 	program := udpFilter
 	var tracker httpTracker
 	if emitHTTP != nil {
+		tracker.excludeHost, _ = ctx.Value(excludedHTTPHostKey{}).(string)
 		program = httpUDPFilter()
 	}
 	code, err := bpf.Assemble(program)

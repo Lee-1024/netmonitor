@@ -38,12 +38,19 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 	loss := &collector.LossCounters{}
 	ctx = collector.WithLossCounters(ctx, loss)
 	httpPreview := os.Getenv("NETMONITOR_HTTP_PREVIEW") == "1"
+	var requests, responses atomic.Uint64
+	excludeHost := ""
 	if u, err := url.Parse(opts.ServerURL); httpPreview && err == nil && u.Scheme == "http" && (u.Port() == "" || u.Port() == "80") {
-		httpPreview = false
-		logger.Warn("管理端使用明文 80 端口，停用 HTTP 预览以避免递归上报")
+		excludeHost = u.Hostname()
+		logger.Info("HTTP 预览排除管理端 Host", "host", excludeHost)
 	}
 	if httpPreview {
-		ctx = collector.WithHTTPPreview(ctx, func(event collector.HTTPPreview) error {
+		ctx = collector.WithHTTPPreview(ctx, excludeHost, func(event collector.HTTPPreview) error {
+			if event.Kind == "http_response" {
+				responses.Add(1)
+			} else {
+				requests.Add(1)
+			}
 			err := client.Emit(event)
 			if errors.Is(err, pipeline.ErrCapacity) {
 				dropped.Add(1)
@@ -61,7 +68,7 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 		}
 		err := collector.WatchDNS(ctx, func() {
 			dnsActive.Store(true)
-			logger.Info("UDP DNS 采集已启动")
+			logger.Info("UDP DNS 采集已启动", "http_preview_active", httpPreview)
 		}, func(event collector.DNSPacket) error {
 			dnsCache.Observe(event)
 			err := client.Emit(event)
@@ -112,6 +119,10 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 		for {
 			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "dns_capture_active": dnsActive.Load(), "limitations": []string{"UDP 含套接字快照和观察到的通信；DNS 支持 UDP 53，HTTP 预览仅 IPv4 80 首请求，HTTPS/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
 			meta["http_preview_active"] = httpPreview && dnsActive.Load()
+			if httpPreview {
+				meta["http_requests_seen"] = requests.Load()
+				meta["http_responses_seen"] = responses.Load()
+			}
 			queue := client.QueueStats()
 			meta["queued_events"] = queue.Events
 			meta["queue_bytes"] = queue.Bytes

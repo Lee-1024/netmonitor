@@ -10,6 +10,7 @@ import (
 	"golang.org/x/net/bpf"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"time"
 )
 
@@ -25,8 +26,10 @@ type HTTPPreview struct {
 	ObservedAt       time.Time `json:"observed_at"`
 }
 type httpSinkKey struct{}
+type excludedHTTPHostKey struct{}
 
-func WithHTTPPreview(ctx context.Context, emit func(HTTPPreview) error) context.Context {
+func WithHTTPPreview(ctx context.Context, excludeHost string, emit func(HTTPPreview) error) context.Context {
+	ctx = context.WithValue(ctx, excludedHTTPHostKey{}, dnsName(excludeHost))
 	ctx = context.WithValue(ctx, hostCacheKey{}, newHostCache())
 	return context.WithValue(ctx, httpSinkKey{}, emit)
 }
@@ -64,9 +67,10 @@ type httpHead struct {
 	data  []byte
 }
 type httpTracker struct {
-	responses map[httpKey]*responseHead
-	pending   map[httpKey]*httpHead
-	sweep     time.Time
+	excludeHost string
+	responses   map[httpKey]*responseHead
+	pending     map[httpKey]*httpHead
+	sweep       time.Time
 }
 
 func (h *httpTracker) expire(now time.Time) {
@@ -163,6 +167,10 @@ func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
 	}
 	r, err := http.ReadRequest(bufio.NewReader(bytes.NewReader(v.data[:i+4])))
 	if err != nil || r.ProtoMajor != 1 || r.ProtoMinor > 1 || r.Host == "" || len(r.Host) > 255 || !r.URL.IsAbs() && !bytes.HasPrefix([]byte(r.RequestURI), []byte("/")) {
+		return nil
+	}
+	// 管理端也使用明文 80 时，仅排除此 Host，避免递归采集上传请求。
+	if h.excludeHost != "" && dnsName((&url.URL{Host: r.Host}).Hostname()) == h.excludeHost {
 		return nil
 	}
 	switch r.Method {

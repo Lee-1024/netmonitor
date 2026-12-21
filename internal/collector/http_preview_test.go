@@ -55,6 +55,15 @@ func TestHTTPPreview(t *testing.T) {
 	if send(41, 16, req) == nil {
 		t.Fatal("GET")
 	}
+	h.excludeHost = "127.0.0.1"
+	send(60, 2, "")
+	if send(61, 16, "POST /api/v1/agent/events HTTP/1.1\r\nHost: 127.0.0.1:80\r\n\r\n") != nil || len(h.responses) > 0 {
+		t.Fatal("agent upload captured")
+	}
+	send(70, 2, "")
+	if send(71, 16, "GET / HTTP/1.1\r\nHost: www.baidu.com\r\n\r\n") == nil {
+		t.Fatal("unrelated host excluded")
+	}
 	other := packet(1, 2, "")
 	other[23] = 81
 	if n, _ := vm.Run(other); n != 0 {
@@ -95,6 +104,17 @@ func TestHTTPResponsePreview(t *testing.T) {
 	start := func() *HTTPPreview {
 		send(false, 1, 2, "")
 		return send(false, 2, 16, "GET / HTTP/1.1\r\nHost: example.org\r\n\r\n")
+	}
+	h.excludeHost = "127.0.0.1"
+	send(false, 1, 2, "")
+	send(true, 899, 18, "")
+	send(false, 2, 16, "")
+	first := send(false, 2, 24, "GET / HTTP/1.1\r\nHost: www.baidu.com\r\nUser-Agent: curl\r\nAccept: */*\r\n\r\n")
+	now = now.Add(14 * time.Millisecond)
+	send(true, 900, 16, "")
+	answer := send(true, 900, 24, "HTTP/1.1 200 OK\r\nContent-Length: 1008\r\n\r\n"+strings.Repeat("x", 1008))
+	if first == nil || answer == nil || answer.Status != 200 || answer.RequestID != first.RequestID || answer.Host != "www.baidu.com" {
+		t.Fatal(first, answer)
 	}
 	req := start()
 	now = now.Add(15 * time.Millisecond)

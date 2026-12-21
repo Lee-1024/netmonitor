@@ -101,3 +101,33 @@ func TestPendingSummaryEmitsWhileRunning(t *testing.T) {
 		t.Fatal("队列未按期发送")
 	}
 }
+
+func TestLateDNSAfterClose(t *testing.T) {
+	cache := NewDNSCache()
+	c := newSummaryCache(4)
+	c.dns = cache
+	e := TCPStateEvent{SocketToken: "a", OldState: "close", NewState: "syn_sent", KernelNS: 1, Local: "10.54.56.88:40200", Remote: "153.3.238.127:80"}
+	c.Apply(e)
+	e.NewState = "close"
+	e.KernelNS++
+	s := c.Apply(e)
+	q := make(summaryQueue, 1)
+	if !q.deferHTTP(s) {
+		t.Fatal("not queued")
+	}
+	packet := DNSPacket{Source: "10.54.56.88:41531", Destination: "10.10.2.10:53", ObservedAt: time.Now().Add(-time.Second), DNSMessage: DNSMessage{ID: 37412, Questions: []DNSQuestion{{Name: "www.baidu.com.", Type: 1, Class: 1}}}}
+	cache.Observe(packet)
+	packet.Source, packet.Destination = packet.Destination, packet.Source
+	packet.Response = true
+	packet.Answers = []DNSAnswer{{Name: "www.baidu.com.", Type: 1, TTL: 30, Value: "153.3.238.127"}}
+	cache.Observe(packet)
+	close(q)
+	ctx, cancel := context.WithCancel(WithDNSCache(context.Background(), cache))
+	cancel()
+	if err := q.flush(ctx, newHostCache(), func(any) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.DNSCandidates) != 1 || s.DNSCandidates[0].Domain != "www.baidu.com" {
+		t.Fatalf("missing delayed DNS: %+v", s)
+	}
+}

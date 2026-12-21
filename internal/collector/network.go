@@ -49,7 +49,7 @@ func WatchNetwork(ctx context.Context, logger *slog.Logger, filter TCPFilter, em
 	summaries.http, _ = ctx.Value(hostCacheKey{}).(*hostCache)
 	summaries.dns, _ = ctx.Value(dnsCacheKey{}).(*DNSCache)
 	var pending summaryQueue
-	if summaries.http != nil {
+	if summaries.http != nil || summaries.dns != nil {
 		pending = make(summaryQueue, 1024)
 	}
 	var generation uint64
@@ -89,7 +89,7 @@ func WatchNetwork(ctx context.Context, logger *slog.Logger, filter TCPFilter, em
 					if summaries.http != nil && !summary.Partial && summary.HTTPHost == "" {
 						summary.HTTPHost, summary.HTTPMethod = summaries.http.take(summary.Local, summary.Remote, summary.FirstNS, summary.LastNS)
 					}
-					if pending.deferHTTP(summary) {
+					if (summaries.http != nil || len(summary.DNSCandidates) == 0) && pending.deferHTTP(summary) {
 						return nil
 					}
 					return send(summary)
@@ -141,6 +141,7 @@ func (q summaryQueue) deferHTTP(s *ConnectionSummary) bool {
 
 func (q summaryQueue) flush(ctx context.Context, hosts *hostCache, send func(any) error) error {
 	if q != nil {
+		dns, _ := ctx.Value(dnsCacheKey{}).(*DNSCache)
 		for item := range q {
 			if wait := time.Until(item.deadline); wait > 0 && ctx.Err() == nil {
 				timer := time.NewTimer(wait)
@@ -151,7 +152,12 @@ func (q summaryQueue) flush(ctx context.Context, hosts *hostCache, send func(any
 				}
 			}
 			s := item.summary
-			s.HTTPHost, s.HTTPMethod = hosts.take(s.Local, s.Remote, s.FirstNS, s.LastNS)
+			if hosts != nil {
+				s.HTTPHost, s.HTTPMethod = hosts.take(s.Local, s.Remote, s.FirstNS, s.LastNS)
+			}
+			if dns != nil && len(s.DNSCandidates) == 0 && !s.dnsAt.IsZero() {
+				s.DNSCandidates = dns.Candidates(s.Local, s.Remote, s.dnsAt)
+			}
 			if err := send(s); err != nil {
 				return err
 			}
