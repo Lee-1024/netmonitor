@@ -18,7 +18,8 @@ const metadataSchema = `
  CREATE TABLE IF NOT EXISTS releases(version TEXT PRIMARY KEY,manifest TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS upgrades(id TEXT PRIMARY KEY,host_id TEXT NOT NULL,version TEXT NOT NULL,status TEXT NOT NULL,message TEXT NOT NULL,updated_at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS audit(seq BIGSERIAL PRIMARY KEY,at TEXT NOT NULL,action TEXT NOT NULL,object TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS event_identity(seq BIGSERIAL PRIMARY KEY,host_id TEXT NOT NULL,id TEXT NOT NULL,received_at TIMESTAMPTZ NOT NULL,delivered BOOLEAN NOT NULL DEFAULT FALSE,UNIQUE(host_id,id));`
+ CREATE TABLE IF NOT EXISTS event_identity(seq BIGSERIAL PRIMARY KEY,host_id TEXT NOT NULL,id TEXT NOT NULL,received_at TIMESTAMPTZ NOT NULL,delivered BOOLEAN NOT NULL DEFAULT FALSE,UNIQUE(host_id,id));
+ CREATE INDEX IF NOT EXISTS event_identity_pending ON event_identity(delivered,seq);`
 
 const clickhouseSchema = `CREATE TABLE IF NOT EXISTS netmonitor_events (
  seq Int64, id String, host_id String, kind LowCardinality(String),
@@ -214,6 +215,6 @@ func (p *Platform) insertExternal(ctx context.Context, host string, events []eve
 		sequences = append(sequences, item.seq)
 	}
 	stage, stageStarted = "postgres_ack", time.Now()
-	_, err = p.db.ExecContext(ctx, "UPDATE event_identity SET delivered=TRUE WHERE seq=ANY($1)", sequences)
+	_, err = p.db.ExecContext(ctx, "UPDATE event_identity SET delivered=TRUE WHERE delivered=FALSE AND seq=ANY($1)", sequences)
 	return err
 }
