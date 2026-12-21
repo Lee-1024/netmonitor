@@ -74,6 +74,11 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "结束时间必须晚于开始时间"})
 		return
 	}
+	// 普通页面查询默认只读取最近 24 小时，避免无筛选请求扫描整个月的事件。
+	if bounds[0].IsZero() && bounds[1].IsZero() {
+		bounds[1] = time.Now().UTC()
+		bounds[0] = bounds[1].Add(-24 * time.Hour)
+	}
 	var before int64
 	if raw := r.URL.Query().Get("before"); raw != "" {
 		seq, err := strconv.ParseInt(raw, 10, 64)
