@@ -17,9 +17,9 @@ export function EventTable({ rows, onInspect }: { rows: EventRow[]; onInspect: (
         if (row.kind === 'http_response') {
           const ns = fields.header_duration_ns;
           const duration = typeof ns === 'number' ? (ns / 1e6).toLocaleString('zh-CN', {maximumFractionDigits: 3}) + ' ms' : '—';
-          return [display(fields.http_method), display(fields.http_host), 'HTTP ' + display(fields.status), '请求头至响应头 ' + duration].join(' · ');
+          return [display(fields.http_method), display(fields.http_host), 'HTTP ' + display(fields.status), '请求头至响应头 ' + duration, 'ID ' + display(fields.request_id)].join(' · ');
         }
-        if (row.kind === 'http_request') return [display(fields.http_method), display(fields.http_host)].join(' · ');
+        if (row.kind === 'http_request') return [display(fields.http_method), display(fields.http_host), 'ID ' + display(fields.request_id)].join(' · ');
         if (row.kind === 'dns_packet') return [fields.dns_detail, fields.dns_transaction == null ? '' : 'DNS ID ' + fields.dns_transaction].filter(Boolean).join(' · ') || '—';
         if (row.kind === 'udp_flow') return [fields.udp_direction, display(fields.udp_datagrams) + ' 个数据报', display(fields.udp_bytes) + ' B', fields.udp_owners].filter(Boolean).join(' · ');
         const payload = row.payload as Record<string, unknown> | undefined;
