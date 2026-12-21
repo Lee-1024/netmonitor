@@ -94,7 +94,7 @@ func (p *Platform) openExternal() error {
 			continue
 		}
 		if _, err = p.db.ExecContext(ctx, statement); err != nil {
-			return fmt.Errorf("初始化 PostgreSQL 表失败，请检查数据库权限")
+			return fmt.Errorf("初始化 PostgreSQL 表失败，请检查数据库权限: %w", err)
 		}
 	}
 	schema := strings.Replace(clickhouseSchema, "toDateTime(received_at + INTERVAL 1 MONTH)", p.eventExpiry(), 1)
