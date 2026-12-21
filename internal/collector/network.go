@@ -78,7 +78,7 @@ func WatchNetwork(ctx context.Context, logger *slog.Logger, filter TCPFilter, em
 				if summary != nil {
 					// 写入关闭事件期间，独立的抓包协程可能刚补齐首请求。
 					if summaries.http != nil && !summary.Partial && summary.HTTPHost == "" {
-						summary.HTTPHost = summaries.http.take(summary.Local, summary.Remote, summary.FirstNS, summary.LastNS)
+						summary.HTTPHost, summary.HTTPMethod = summaries.http.take(summary.Local, summary.Remote, summary.FirstNS, summary.LastNS)
 					}
 					return send(summary)
 				}

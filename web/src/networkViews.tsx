@@ -158,7 +158,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
             ...(mode === 'udp' ? [{title: '已关联对端', render: (_: unknown, {payload}: typeof items[number]) => payload.state === 'connected' ? show(payload.remote) : '—'}] : []),
             ...(mode === 'connections' ? [
               {title: '对端', render: (_: unknown, {payload}: typeof items[number]) => show(payload.remote)},
-              {title: 'HTTP Host', render: (_: unknown, {payload}: typeof items[number]) => show(payload.http_host)},
+              {title: 'HTTP 首请求', render: (_: unknown, {payload}: typeof items[number]) => [payload.http_method, payload.http_host].filter(value => typeof value === 'string' && value).join(' · ') || '—'},
               {title: 'DNS 候选域名', render: (_: unknown, {payload}: typeof items[number]) =>
                 Array.isArray(payload.dns_candidates) ? payload.dns_candidates.map(candidate => candidate?.domain).filter(name => typeof name === 'string').join('、') || '—' : '—'},
               {title: '方向', render: (_: unknown, {payload}: typeof items[number]) => payload.initiator ? '出站' : payload.receiver ? '入站' : '未识别'},

@@ -8,9 +8,9 @@ import (
 
 type hostCacheKey struct{}
 type hostRecord struct {
-	host string
-	ns   uint64
-	node *list.Element
+	host, method string
+	ns           uint64
+	node         *list.Element
 }
 type hostCache struct {
 	mu      sync.Mutex
@@ -37,22 +37,22 @@ func (c *hostCache) record(r HTTPPreview, ns uint64) {
 	} else if len(c.entries) >= 4096 {
 		delete(c.entries, c.order.Remove(c.order.Front()).([2]string))
 	}
-	c.entries[k] = hostRecord{dnsName(host), ns, c.order.PushBack(k)}
+	c.entries[k] = hostRecord{host: dnsName(host), method: r.Method, ns: ns, node: c.order.PushBack(k)}
 }
 
 // 仅关联同方向四元组且时间在 TCP 生命周期内的首请求。
-func (c *hostCache) take(local, remote string, start, end uint64) string {
+func (c *hostCache) take(local, remote string, start, end uint64) (string, string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	k := [2]string{local, remote}
 	v, ok := c.entries[k]
 	if !ok || v.ns > end {
-		return ""
+		return "", ""
 	}
 	c.order.Remove(v.node)
 	delete(c.entries, k)
 	if v.ns < start {
-		return ""
+		return "", ""
 	}
-	return v.host
+	return v.host, v.method
 }

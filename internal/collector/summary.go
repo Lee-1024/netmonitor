@@ -5,6 +5,7 @@ import "time"
 // ConnectionSummary 是观测窗口摘要，不以缺失 established 推断连接失败。
 type ConnectionSummary struct {
 	Bytes              *TCPBytes     `json:"tcp_bytes,omitempty"`
+	HTTPMethod         string        `json:"http_method,omitempty"`
 	HTTPHost           string        `json:"http_host,omitempty"`
 	DNSCandidates      []DNSEvidence `json:"dns_candidates,omitempty"`
 	Kind               string        `json:"kind"`
@@ -94,7 +95,7 @@ func (c *summaryCache) Apply(e TCPStateEvent) *ConnectionSummary {
 	}
 	entry.s.ObservedDurationNS = e.KernelNS - entry.s.FirstNS
 	if c.http != nil && entry.started {
-		entry.s.HTTPHost = c.http.take(e.Local, e.Remote, entry.s.FirstNS, e.KernelNS)
+		entry.s.HTTPHost, entry.s.HTTPMethod = c.http.take(e.Local, e.Remote, entry.s.FirstNS, e.KernelNS)
 	}
 	entry.s.Bytes = e.Bytes
 	delete(c.entries, e.SocketToken)
