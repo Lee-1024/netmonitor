@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -100,9 +101,16 @@ func (p *Platform) insertExternal(ctx context.Context, host string, events []eve
 	stageStarted := started
 	defer func() {
 		if resultErr != nil || time.Since(started) >= 2*time.Second {
-			p.logger.Warn("事件入库失败或耗时较长", "host_id", host, "events", len(events),
+			message := "事件入库耗时较长"
+			level := slog.LevelWarn
+			if resultErr != nil {
+				message = "事件入库失败"
+			} else {
+				level = slog.LevelInfo
+			}
+			p.logger.Log(context.Background(), level, message, "host_id", host, "events", len(events),
 				"stage", stage, "stage_ms", time.Since(stageStarted).Milliseconds(),
-				"total_ms", time.Since(started).Milliseconds(), "error", resultErr)
+				"total_ms", time.Since(started).Milliseconds(), "success", resultErr == nil, "error", resultErr)
 		}
 	}()
 	type record struct {
