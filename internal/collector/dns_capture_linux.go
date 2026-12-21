@@ -97,13 +97,17 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 			continue
 		}
 		if emitHTTP != nil && n >= 20 && buffer[0]>>4 == 4 && buffer[9] == 6 {
-			if request := tracker.observe(buffer[:n], int(link.Ifindex), time.Now()); request != nil {
+			now := time.Now()
+			received := packetTime(control[:oobn], now)
+			// 将内核报文时间映射到本地单调时钟，避免把队列落盘等待计入响应耗时。
+			if delay := now.Sub(received); delay >= 0 && delay < 10*time.Second {
+				now = now.Add(-delay)
+			}
+			if request := tracker.observe(buffer[:n], int(link.Ifindex), now); request != nil {
 				var stamp unix.Timespec
-				if hosts, ok := ctx.Value(hostCacheKey{}).(*hostCache); ok && unix.ClockGettime(unix.CLOCK_MONOTONIC, &stamp) == nil {
-					received := packetTime(control[:oobn], request.ObservedAt)
-					delay := time.Since(received)
+				if hosts, ok := ctx.Value(hostCacheKey{}).(*hostCache); request.Kind == "http_request" && ok && unix.ClockGettime(unix.CLOCK_MONOTONIC, &stamp) == nil {
+					delay := time.Since(now)
 					if delay >= 0 && delay < 10*time.Second && stamp.Nano() > int64(delay) {
-						request.ObservedAt = received
 						hosts.record(*request, uint64(stamp.Nano()-int64(delay)))
 					}
 				}
