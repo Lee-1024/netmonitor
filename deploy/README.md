@@ -62,3 +62,15 @@ SSL_CERT_FILE=/etc/netmonitor/ca.pem
 配置完成后执行 `systemctl enable --now netmonitor-agent netmonitor-updater`。Agent 以 root 运行以采集 eBPF；更新器以 root 切换版本并重启 Agent。不要赋予普通用户修改安装目录、unit、环境文件或公钥的权限。更新器仍须对制品进行独立验签，导入清单不表示升级已成功。
 
 `bash deploy/acceptance.sh` 执行 Go 测试、构建与本地授权/幂等接口验收。`PROBE_EBPF=1 BUILD_WEB=1 bash deploy/acceptance.sh` 额外实际探测 eBPF 并构建前端。eBPF 探测须在适配 Linux 内核和权限下运行；脚本不会执行真实升级。`ACCEPTANCE_PORT` 可指定固定回环端口，默认由系统分配。临时目录保留测试凭据、数据库与日志供核验，请验收后按本机安全流程清理。
+
+### 对照 HTTP 首响应
+
+按上文开启 HTTP 预览。向可访问的 IPv4 明文 HTTP 80 端口服务发起请求，例如以下命令。
+
+```bash
+curl -4 --http1.1 --noproxy '*' -sS -o /dev/null -w 'HTTP %{http_code}\n' http://example.com/
+```
+
+在「事件列表」选择「HTTP 首响应」，按 Host 搜索并对照状态码。打开 JSON，复制 request_id，切换到「全部类型」搜索该值，可核对同一次请求和响应。两条记录的端点均按客户端到服务器排列。耗时从请求头收齐到最终响应头收齐，包含可能的请求体上传时间，不含响应正文下载。100 等临时响应会跳过，101 作为协议切换结果。
+
+启用时会增加源端口 80 的回包采集量。请求和响应各最多跟踪 1024 条，每阶段最多 8 KiB 和 10 秒。仅处理每条连接的第一组请求与响应。缺段、超限、超时或未观测到响应时可能只有请求事件，不能据此判定请求失败。
