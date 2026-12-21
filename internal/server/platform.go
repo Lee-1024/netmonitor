@@ -101,7 +101,7 @@ func (p *Platform) authorized(r *http.Request) (string, bool) {
 		return "", false
 	}
 	token := strings.TrimPrefix(raw, "Bearer ")
-	if !p.opts.Accounts && subtle.ConstantTimeCompare([]byte(token), []byte(p.opts.AdminToken)) == 1 {
+	if subtle.ConstantTimeCompare([]byte(token), []byte(p.opts.AdminToken)) == 1 {
 		return "", true
 	}
 	for host, expected := range p.opts.AgentTokens {
