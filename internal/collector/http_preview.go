@@ -161,7 +161,6 @@ func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
 	if i < 0 && len(v.data) < limit {
 		return nil
 	}
-	delete(h.pending, k)
 	if i < 0 {
 		return nil
 	}
@@ -186,6 +185,13 @@ func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
 			h.responses = make(map[httpKey]*responseHead)
 		}
 		h.responses[k] = &responseHead{request: req, start: now, next: v.ack}
+	}
+	// Keep-alive connections may carry another request. Reset only the
+	// completed request buffer and preserve the next TCP sequence number.
+	v.data = nil
+	v.start = now
+	if flags&1 != 0 {
+		delete(h.pending, k)
 	}
 	return &req
 }

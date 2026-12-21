@@ -75,6 +75,28 @@ func TestHTTPPreview(t *testing.T) {
 	}
 }
 
+func TestHTTPPreviewKeepAliveParsesSecondRequest(t *testing.T) {
+	h := httpTracker{}
+	now := time.Now()
+	packet := func(seq uint32, data string) []byte {
+		b := make([]byte, 40+len(data))
+		b[0], b[9], b[32], b[33] = 69, 6, 80, 16
+		binary.BigEndian.PutUint16(b[2:], uint16(len(b)))
+		binary.BigEndian.PutUint16(b[22:], 80)
+		binary.BigEndian.PutUint32(b[24:], seq)
+		copy(b[40:], data)
+		return b
+	}
+	first := "GET /one HTTP/1.1\r\nHost: example.org\r\n\r\n"
+	h.observe(func() []byte { b := packet(1, ""); b[33] = 2; return b }(), 1, now)
+	a := h.observe(packet(2, first), 1, now)
+	second := "GET /two HTTP/1.1\r\nHost: example.org\r\n\r\n"
+	b := h.observe(packet(2+uint32(len(first)), second), 1, now)
+	if a == nil || b == nil || a.RequestID == b.RequestID || len(h.pending) != 1 {
+		t.Fatalf("keep-alive requests were not separated: %+v %+v", a, b)
+	}
+}
+
 func TestHTTPResponsePreview(t *testing.T) {
 	vm, err := bpf.NewVM(httpUDPFilter())
 	if err != nil {

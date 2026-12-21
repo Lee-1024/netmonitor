@@ -61,13 +61,18 @@ func (h *httpTracker) response(k httpKey, seq uint32, flags byte, data []byte, n
 			v.offset = end
 			continue
 		}
-		delete(h.responses, k)
 		out := v.request
 		out.Kind = "http_response"
 		out.ObservedAt = now.UTC()
 		out.Status = resp.StatusCode
 		ns := elapsed.Nanoseconds()
 		out.HeaderDurationNS = &ns
+		v.data = nil
+		v.offset = 0
+		v.start = now
+		if flags&1 != 0 {
+			delete(h.responses, k)
+		}
 		return &out
 	}
 }
