@@ -14,7 +14,7 @@ function processLabel(value: unknown): string {
 // 只展示事件实际携带的端点和进程证据，兼容字段缺失的历史记录。
 export function eventColumns(row: Fields): Fields {
   const payload = fields(row.payload);
-  if (row.kind === 'http_request' || row.kind === 'http_response') return {local_endpoint: payload.source, remote_endpoint: payload.destination, http_method: payload.method, http_host: payload.host, status: payload.status, header_duration_ns: payload.header_duration_ns};
+  if (row.kind === 'http_request' || row.kind === 'http_response') return {local_endpoint: payload.source, remote_endpoint: payload.destination, http_method: payload.method, http_host: payload.host, status: payload.status, header_duration_ns: payload.header_duration_ns, request_id: payload.request_id};
   if (row.kind === 'udp_flow') {
     const direction = payload.outgoing === true ? '发送' : payload.outgoing === false ? '接收' : '—';
     return {
