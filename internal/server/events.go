@@ -192,6 +192,16 @@ func (p *Platform) hosts(w http.ResponseWriter, r *http.Request) {
 func (p *Platform) stats(w http.ResponseWriter, r *http.Request) {
 	var hosts, events int64
 	var last string
+	dbStats := p.db.Stats()
+	pool := map[string]any{"postgres_open": dbStats.OpenConnections, "postgres_in_use": dbStats.InUse, "postgres_idle": dbStats.Idle, "postgres_wait_count": dbStats.WaitCount, "postgres_wait_duration_ms": dbStats.WaitDuration.Milliseconds()}
+	if p.analytics != nil {
+		s := p.analytics.Stats()
+		pool["clickhouse_open"] = s.OpenConnections
+		pool["clickhouse_in_use"] = s.InUse
+		pool["clickhouse_idle"] = s.Idle
+		pool["clickhouse_wait_count"] = s.WaitCount
+		pool["clickhouse_wait_duration_ms"] = s.WaitDuration.Milliseconds()
+	}
 	if err := p.db.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM hosts`).Scan(&hosts); err != nil {
 		p.failure(w, err)
 		return
@@ -205,12 +215,12 @@ func (p *Platform) stats(w http.ResponseWriter, r *http.Request) {
 		if events > 0 {
 			last = latest.UTC().Format(time.RFC3339Nano)
 		}
-		writeJSON(w, 200, map[string]any{"hosts": hosts, "events": events, "last_event_at": last, "retention_days": p.opts.RetentionDays, "storage": "postgres_clickhouse"})
+		writeJSON(w, 200, map[string]any{"hosts": hosts, "events": events, "last_event_at": last, "retention_days": p.opts.RetentionDays, "storage": "postgres_clickhouse", "database_pool": pool})
 		return
 	}
 	if err := p.db.QueryRowContext(r.Context(), `SELECT COUNT(*),COALESCE(MAX(received_at),'') FROM events`).Scan(&events, &last); err != nil {
 		p.failure(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"hosts": hosts, "events": events, "last_event_at": last, "retention_events": p.opts.MaxEvents, "storage": "sqlite_preview"})
+	writeJSON(w, 200, map[string]any{"hosts": hosts, "events": events, "last_event_at": last, "retention_events": p.opts.MaxEvents, "storage": "sqlite_preview", "database_pool": pool})
 }
