@@ -28,11 +28,12 @@ type PlatformOptions struct {
 	MaxEvents                                                                                          int
 }
 type Platform struct {
-	loginSlots chan struct{}
-	analytics  *sql.DB
-	db         *sql.DB
-	opts       PlatformOptions
-	logger     *slog.Logger
+	ingestSlots chan struct{}
+	loginSlots  chan struct{}
+	analytics   *sql.DB
+	db          *sql.DB
+	opts        PlatformOptions
+	logger      *slog.Logger
 }
 
 // OpenPlatform 使用 SQLite WAL + FULL 同步提供初版持久化。接口隔离便于后续迁移集中存储。

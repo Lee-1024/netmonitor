@@ -16,6 +16,13 @@ type eventInput struct {
 }
 
 func (p *Platform) ingest(w http.ResponseWriter, r *http.Request) {
+	select {
+	case p.ingestSlots <- struct{}{}:
+		defer func() { <-p.ingestSlots }()
+	default:
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "事件入库繁忙，请稍后重试"})
+		return
+	}
 	host, _ := p.authorized(r)
 	var batch struct {
 		Events []eventInput `json:"events"`
