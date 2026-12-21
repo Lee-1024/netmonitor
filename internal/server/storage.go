@@ -41,6 +41,29 @@ func (p *Platform) liveEvents() string {
 }
 
 func (p *Platform) openExternal() error {
+	// Zero values previously meant driver defaults, which can create an
+	// unbounded number of PostgreSQL connections during a host burst.
+	if p.opts.PostgresMaxOpen <= 0 {
+		p.opts.PostgresMaxOpen = 16
+	}
+	if p.opts.PostgresMaxIdle <= 0 {
+		p.opts.PostgresMaxIdle = 8
+	}
+	if p.opts.PostgresLifetimeMinutes <= 0 {
+		p.opts.PostgresLifetimeMinutes = 30
+	}
+	if p.opts.ClickHouseMaxOpen <= 0 {
+		p.opts.ClickHouseMaxOpen = 8
+	}
+	if p.opts.ClickHouseMaxIdle <= 0 {
+		p.opts.ClickHouseMaxIdle = 4
+	}
+	if p.opts.ClickHouseDialSeconds <= 0 {
+		p.opts.ClickHouseDialSeconds = 5
+	}
+	if p.opts.ClickHouseWriteSeconds <= 0 {
+		p.opts.ClickHouseWriteSeconds = 15
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	var err error
