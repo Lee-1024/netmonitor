@@ -93,6 +93,14 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "搜索条件过长"})
 		return
 	}
+	httpStatus := strings.TrimSpace(r.URL.Query().Get("http_status"))
+	if httpStatus != "" {
+		code, err := strconv.Atoi(httpStatus)
+		if err != nil || code < 100 || code > 599 {
+			writeJSON(w, 400, map[string]string{"error": "HTTP 状态码无效"})
+			return
+		}
+	}
 	if q != "" && !bounds[0].IsZero() && bounds[1].Sub(bounds[0]) > 24*time.Hour {
 		writeJSON(w, 400, map[string]string{"error": "关键词搜索时间范围最多 24 小时，请先缩小时间范围"})
 		return
@@ -161,6 +169,7 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 		"direction": direction, "process": process,
 		"tcp_outcome":   outcome,
 		"process_key":   processKey,
+		"http_status":   httpStatus,
 		"udp_direction": udpDirection,
 	}, ports, before, q, limit)
 	if err != nil {
