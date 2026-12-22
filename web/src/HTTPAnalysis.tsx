@@ -77,7 +77,7 @@ export function HTTPAnalysis({hosts,credential,revision,request}:Props) {
       onFirst={()=>setPages([''])} onPrevious={()=>setPages(p=>p.slice(0,-1))}
       onNext={()=>list?.next_cursor&&setPages(p=>[...p,list.next_cursor])}/>
     <Modal open={!!selected} title="HTTP 请求与响应" width={820} footer={null} onCancel={()=>select(undefined)}>
-      <p>请求 ID　{selected?.payload.request_id}</p>
+      <p className="http-request-id">请求 ID　<code>{selected?.payload.request_id}</code> <Button size="small" onClick={()=>selected?.payload.request_id && navigator.clipboard?.writeText(selected.payload.request_id)}>复制</Button></p>
       {detailError?<Alert type="error" message={detailError}/>:!rows?'正在读取…':
         <>
         {rows.some(r=>r.kind==='http_request') && rows.some(r=>r.kind==='http_response') && (()=>{

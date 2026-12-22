@@ -88,3 +88,5 @@
 - 同日 Windows 工作区通过 `go test -count=1 ./...`、`go vet ./...`、`go build ./...`、web 目录 `npm run build`（有大包警告）。设置 GOOS=linux、CGO_ENABLED=0，分别以 GOARCH=amd64 和 arm64 构建 ./cmd/agent 通过。未运行 Linux 探针、浏览器交互、双库集成、竞态或升级演练。
 
 每次交付同步更新对应行、状态计数和下一步，追加日期、提交、命令及结果。实机验收另记发行版、完整内核、架构、预期与实际结果、脱敏日志位置。失败项保留复现步骤和修复提交，复测通过后再改状态。
+
+- 5e13ece · P01/P04。JSON 详情改为可折叠结构树，HTTP 请求详情支持复制 request_id，前端构建通过。
