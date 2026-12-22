@@ -11,13 +11,22 @@ export async function copyText(value: string): Promise<boolean> {
   area.value = value;
   area.setAttribute('readonly', '');
   area.style.position = 'fixed';
-  area.style.opacity = '0';
+  area.style.position = 'fixed';
+  area.style.left = '0';
+  area.style.top = '0';
+  area.style.width = '2px';
+  area.style.height = '2px';
+  area.style.padding = '0';
+  area.style.border = '0';
+  area.style.outline = '0';
+  area.style.boxShadow = 'none';
+  area.style.background = 'transparent';
   document.body.appendChild(area);
   area.focus();
   area.select();
   area.setSelectionRange(0, area.value.length);
   try {
-    return document.execCommand('copy');
+    return document.execCommand('copy', false);
   } finally {
     document.body.removeChild(area);
   }
