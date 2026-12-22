@@ -1,0 +1,90 @@
+import {useEffect, useState} from 'react';
+import {Alert, Button, Form, Input, Modal, Select, Table, Tag} from 'antd';
+import {Pagination} from './Pagination';
+
+type Item = {
+  id: string; host_id: string; received_at: string; kind: string;
+  payload: {request_id?: string; method?: string; host?: string; source?: string;
+    destination?: string; status?: number; header_duration_ns?: number};
+};
+type Result = {items: Item[]; next_cursor: string};
+type Props = {
+  hosts: Record<string,unknown>[]; credential: string; revision: number;
+  request: (path:string, init?:RequestInit)=>Promise<Result>;
+};
+
+export function HTTPAnalysis({hosts,credential,revision,request}:Props) {
+  const [params,setParams]=useState({kind:'http_response',host_id:'',q:'',http_status:''});
+  const [pages,setPages]=useState(['']);
+  const [selected,select]=useState<Item>();
+  const [list,setList]=useState<Result>();
+  const [pair,setPair]=useState<Result>();
+  const [error,setError]=useState('');
+  const [detailError,setDetailError]=useState('');
+  useEffect(()=>{
+    setList(undefined);setError('');
+    if(!credential)return;
+    const controller=new AbortController();
+    const {signal}=controller;
+    const query=new URLSearchParams({...params,before:pages.at(-1)!,limit:'100'});
+    request('events?'+query,{signal}).then(data=>{if(!signal.aborted)setList(data)})
+      .catch(e=>{if(!signal.aborted)setError(e.message)});
+    return ()=>controller.abort();
+  },[params,pages,credential,revision]);
+  useEffect(()=>{
+    setPair(undefined);setDetailError('');
+    if(!selected?.payload.request_id||!credential)return;
+    const controller=new AbortController();
+    const {signal}=controller;
+    const query=new URLSearchParams({host_id:selected.host_id,request_id:selected.payload.request_id,limit:'10'});
+    request('events?'+query,{signal}).then(data=>{if(!signal.aborted)setPair(data)})
+      .catch(e=>{if(!signal.aborted)setDetailError(e.message)});
+    return ()=>controller.abort();
+  },[selected,credential,revision]);
+  const rows=pair?.items.filter(row=>row.payload.request_id===selected?.payload.request_id);
+  return <section className="panel">
+    <Form className="filters" initialValues={params} onFinish={values=>{
+      setPages(['']);
+      setParams({...values,http_status:values.kind==='http_response'?values.http_status:''});
+    }}>
+      <Form.Item label="主机" name="host_id"><Select style={{minWidth:150}} options={[
+        {label:'全部主机',value:''},...hosts.map(h=>({label:String(h.host_id),value:String(h.host_id)}))
+      ]}/></Form.Item>
+      <Form.Item label="记录" name="kind"><Select style={{minWidth:120}} options={[
+        {label:'HTTP 响应',value:'http_response'},{label:'HTTP 请求',value:'http_request'}
+      ]}/></Form.Item>
+      <Form.Item label="关键词" name="q"><Input allowClear maxLength={200} placeholder="Host、端点或请求 ID"/></Form.Item>
+      <Form.Item noStyle shouldUpdate>{({getFieldValue})=>getFieldValue('kind')==='http_response' &&
+        <Form.Item label="状态码" name="http_status"><Input type="number" min={100} max={599} placeholder="100–599"/></Form.Item>}
+      </Form.Item>
+      <Button type="primary" htmlType="submit">检索</Button>
+    </Form>
+    {error && <Alert type="error" message={error}/>}
+    <Table<Item> className="data-table" size="small" pagination={false} scroll={{x:1050}}
+      loading={!!credential&&!error&&!list} dataSource={list?.items??[]} rowKey={r=>JSON.stringify([r.host_id,r.id])}
+      columns={[
+        {title:'接收时间',render:(_,r)=>new Date(r.received_at).toLocaleString('zh-CN')},
+        {title:'主机',dataIndex:'host_id'},
+        {title:'方法',render:(_,r)=>r.payload.method??'—'},
+        {title:'Host',render:(_,r)=>r.payload.host??'—'},
+        {title:'来源 → 目的',render:(_,r)=>[r.payload.source,r.payload.destination].join(' → ')},
+        {title:'状态码',render:(_,r)=>{const code=r.payload.status;return code?<Tag color={code>=500?'red':code>=400?'orange':'blue'}>{code}</Tag>:'—'}},
+        {title:'请求头至响应头',render:(_,r)=>typeof r.payload.header_duration_ns==='number'?(r.payload.header_duration_ns/1e6).toFixed(3)+' ms':'—'},
+        {title:'关联记录',render:(_,r)=><Button type="link" disabled={!r.payload.request_id} onClick={()=>select(r)}>查看详情</Button>}
+      ]}/>
+    <Pagination page={pages.length} next={list?.next_cursor} busy={!list&&!error}
+      onFirst={()=>setPages([''])} onPrevious={()=>setPages(p=>p.slice(0,-1))}
+      onNext={()=>list?.next_cursor&&setPages(p=>[...p,list.next_cursor])}/>
+    <Modal open={!!selected} title="HTTP 请求与响应" width={820} footer={null} onCancel={()=>select(undefined)}>
+      <p>请求 ID　{selected?.payload.request_id}</p>
+      {detailError?<Alert type="error" message={detailError}/>:!rows?'正在读取…':
+        ['http_request','http_response'].map(kind=>{
+          const matches=rows.filter(r=>r.kind===kind);
+          return <section key={kind}><h3>{kind==='http_request'?'请求':'响应'}</h3>
+            {matches.length?matches.map(r=><pre key={r.id} className="json-detail">{JSON.stringify(r.payload,null,2)}</pre>):
+              <p>最近 24 小时内未查到关联记录，无法据此判断请求是否失败。</p>}
+          </section>
+        })}
+    </Modal>
+  </section>
+}

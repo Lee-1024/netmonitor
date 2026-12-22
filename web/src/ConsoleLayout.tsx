@@ -8,6 +8,7 @@ const groups = [
     { id: 2, title: "事件检索", description: "按时间、事件类型和端点查找采集记录。" },
   ] },
   { label: "网络", pages: [
+    { id: 10, title: "HTTP 请求分析", description: "查看最近 24 小时的明文 HTTP 请求，按主机和请求 ID 关联响应。" },
     { id: 4, title: "连接列表", description: "追踪 TCP 通信的方向、端点和关联进程。" },
     { id: 5, title: "监听服务", description: "查看主机上的监听地址和关联进程。" },
     { id: 6, title: "连接趋势", description: "按时间查看连接活动和流量变化。" },

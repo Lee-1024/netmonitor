@@ -106,13 +106,26 @@ func (p *Platform) queryEvents(ctx context.Context, bounds [2]time.Time, filters
 		}
 		args = append(args, outcome)
 	}
+	if id := filters["request_id"]; id != "" {
+		query += " AND kind IN ('http_request','http_response')"
+		if p.analytics != nil {
+			query += " AND JSONExtractString(payload,'request_id')=?"
+		} else {
+			query += " AND json_extract(payload,'$.request_id')=?"
+		}
+		args = append(args, id)
+	}
 	if status := filters["http_status"]; status != "" {
 		if p.analytics != nil {
 			query += " AND kind='http_response' AND JSONExtractInt(payload, 'status') = ?"
 		} else {
 			query += " AND kind='http_response' AND CAST(json_extract(payload, '$.status') AS INTEGER) = ?"
 		}
-		args = append(args, status)
+		code, err := strconv.Atoi(status)
+		if err != nil {
+			return nil, "", err
+		}
+		args = append(args, int64(code))
 	}
 	if state := filters["state"]; state != "" {
 		if p.analytics != nil {

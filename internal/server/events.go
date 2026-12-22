@@ -93,6 +93,11 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "搜索条件过长"})
 		return
 	}
+	requestID := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("request_id")))
+	if requestID != "" && (len(requestID) != 32 || strings.Trim(requestID, "0123456789abcdef") != "") {
+		writeJSON(w, 400, map[string]string{"error": "HTTP 请求 ID 须为 32 位十六进制字符"})
+		return
+	}
 	httpStatus := strings.TrimSpace(r.URL.Query().Get("http_status"))
 	if httpStatus != "" {
 		code, err := strconv.Atoi(httpStatus)
@@ -170,6 +175,7 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 		"tcp_outcome":   outcome,
 		"process_key":   processKey,
 		"http_status":   httpStatus,
+		"request_id":    requestID,
 		"udp_direction": udpDirection,
 	}, ports, before, q, limit)
 	if err != nil {
