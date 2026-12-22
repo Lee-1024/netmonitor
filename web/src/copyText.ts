@@ -9,20 +9,20 @@ export async function copyText(value: string): Promise<boolean> {
   }
   const area = document.createElement('textarea');
   area.value = value;
-  area.setAttribute('readonly', '');
   area.style.position = 'fixed';
   area.style.position = 'fixed';
   area.style.left = '0';
   area.style.top = '0';
-  area.style.width = '2px';
-  area.style.height = '2px';
+  area.style.width = '1px';
+  area.style.height = '1px';
   area.style.padding = '0';
   area.style.border = '0';
   area.style.outline = '0';
   area.style.boxShadow = 'none';
   area.style.background = 'transparent';
   document.body.appendChild(area);
-  area.focus();
+  document.body.focus();
+  area.focus({preventScroll: true});
   area.select();
   area.setSelectionRange(0, area.value.length);
   try {
