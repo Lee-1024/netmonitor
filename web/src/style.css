@@ -162,3 +162,11 @@ label > :is(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-picker) {
   .data-table table { min-width: 560px; }
   .pagination { justify-content: start; }
 }
+.http-analysis-filters { display:flex; flex-wrap:nowrap; align-items:center; gap:14px; overflow-x:auto; white-space:nowrap; }
+.http-analysis-filters .ant-form-item { margin:0; flex:0 0 auto; }
+.http-analysis-filters .ant-form-item-label { padding:0 6px 0 0; }
+.http-analysis-filters .ant-form-item-control-input { min-height:42px; }
+.http-analysis-filters .ant-input { min-width:220px; }
+.http-analysis-filters .ant-select { min-width:150px; }
+.http-analysis-filters .ant-input-number { width:120px; }
+.http-analysis-filters > span { display:inline-flex; align-items:center; gap:6px; flex:0 0 auto; }

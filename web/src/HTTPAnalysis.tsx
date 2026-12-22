@@ -56,7 +56,7 @@ export function HTTPAnalysis({hosts,credential,revision,request}:Props) {
   },[selected,credential,revision]);
   const rows=pair?.items.filter(row=>row.payload.request_id===selected?.payload.request_id);
   return <section className="panel">
-    <Form className="filters" initialValues={params} onFinish={values=>{
+    <Form className="filters http-analysis-filters" initialValues={params} onFinish={values=>{
       setPages(['']);
       setParams({...values,http_status:values.kind==='http_response'?values.http_status:''});
     }}>
