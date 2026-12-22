@@ -1,4 +1,15 @@
 export async function copyText(value: string): Promise<boolean> {
+  const requestId = crypto.randomUUID();
+  const extensionResult = new Promise<boolean>(resolve => {
+    const timer = window.setTimeout(() => resolve(false), 800);
+    const listener = (event: MessageEvent) => {
+      if (event.data?.type !== 'netmonitor-copy-result' || event.data.requestId !== requestId) return;
+      window.clearTimeout(timer); window.removeEventListener('message', listener); resolve(event.data.ok === true);
+    };
+    window.addEventListener('message', listener);
+  });
+  window.postMessage({type:'netmonitor-copy', requestId, text:value}, '*');
+  if (await extensionResult) return true;
   if (navigator.clipboard && window.isSecureContext) {
     try {
       await navigator.clipboard.writeText(value);

@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Netmonitor Clipboard",
+  "version": "0.1.0",
+  "description": "Enable clipboard copy for the Netmonitor HTTP test console.",
+  "permissions": ["clipboardWrite", "offscreen"],
+  "host_permissions": ["http://10.54.56.88:8033/*"],
+  "background": {"service_worker": "background.js"},
+  "content_scripts": [{"matches": ["http://10.54.56.88:8033/*"], "js": ["content.js"], "run_at": "document_start"}]
+}
