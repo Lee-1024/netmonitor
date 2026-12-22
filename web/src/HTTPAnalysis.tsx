@@ -81,6 +81,7 @@ export function HTTPAnalysis({hosts,credential,revision,request}:Props) {
         {title:'方法',render:(_,r)=>r.payload.method??'—'},
         {title:'Host',render:(_,r)=>r.payload.host??'—'},
         {title:'来源 → 目的',render:(_,r)=>[r.payload.source,r.payload.destination].join(' → ')},
+        {title:'请求 ID',render:(_,r)=>r.payload.request_id?<code className="http-id-cell">{r.payload.request_id}</code>:'—'},
         {title:'状态码',render:(_,r)=>{const code=r.payload.status;return code?<Tag color={code>=500?'red':code>=400?'orange':'blue'}>{code}</Tag>:'—'}},
         {title:'请求头至响应头',render:(_,r)=>typeof r.payload.header_duration_ns==='number'?(r.payload.header_duration_ns/1e6).toFixed(3)+' ms':'—'},
         {title:'关联记录',render:(_,r)=><Button type="link" disabled={!r.payload.request_id} onClick={()=>select(r)}>查看详情</Button>}
