@@ -9,12 +9,16 @@ export async function copyText(value: string): Promise<boolean> {
   area.value = value;
   area.setAttribute('readonly', '');
   area.style.position = 'fixed';
-  area.style.opacity = '0';
+  area.style.position = 'fixed';
+  area.style.left = '8px';
+  area.style.top = '8px';
+  area.style.width = '90%';
+  area.style.height = '80px';
+  area.style.zIndex = '9999';
   document.body.appendChild(area);
   area.select();
   area.setSelectionRange(0, area.value.length);
-  let copied = false;
-  try { copied = document.execCommand('copy'); } catch { copied = false; }
-  document.body.removeChild(area);
-  return copied;
+  // execCommand may return true while the host browser refuses to update the
+  // OS clipboard. Keep the selection visible so the user can press Ctrl+C.
+  return false;
 }
