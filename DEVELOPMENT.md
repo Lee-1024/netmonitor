@@ -46,7 +46,7 @@
 | P01 | 明文 HTTP/1 重组与解析 | 部分完成 | d504242、ee9e6b6、0ddbbc0、bec0830 首请求及延迟关联，6b7c89d 首响应状态和头部耗时 | 补复用、截断诊断与实机验证 |
 | P02 | HTTP/2 与 gRPC | 待开发 | — | HTTP/2、HPACK、多路复用与流式 gRPC |
 | P03 | 网络质量 | 部分完成 | internal/collector/summary.go 连接建立耗时 | 补 RTT、重传和 reset 分类 |
-| P04 | 请求页面与拓扑 | 部分完成 | web/src/EventTable.tsx 与 networkViews.tsx 展示首请求 | 补请求分析页、拓扑及代理证据 |
+| P04 | 请求页面与拓扑 | 部分完成 | 1b789b0 HTTP 请求分析、状态码筛选、关联详情 | 补拓扑、代理证据及浏览器联调 |
 | A01 | TLS 探针与运行时矩阵 | 待开发 | — | TLS 运行时探针与兼容矩阵 |
 | A02 | OpenTelemetry 接入 | 待开发 | — | OpenTelemetry 接入和去重 |
 | A03 | 受控抓包与正文 | 待开发 | — | 受控采样、脱敏与审计，正文保持默认关闭 |
@@ -74,6 +74,8 @@
 | L701 | HTTP 拆包、HTTP/2 多路、流式 gRPC | 关联正确、状态区分、不完整显式标记 | 待验收 |
 
 ## 变更与验证记录
+
+- 1b789b0 · P01/P04。网络 → HTTP 请求分析，默认展示最近 24 小时响应，可按主机、关键词、状态码检索并按同主机 request_id 查看请求与响应。事件检索选择 HTTP 首响应后，高级筛选支持 100–599。TestHTTPAnalysis 覆盖 ID 精确匹配、状态码组合及非法参数。go test ./... 和 web 下 npm run build 通过，仍有大包警告。未验证 ClickHouse 实库、浏览器交互和复用连接的采集准确性。
 
 - 2026-12-21 · 7b5db38 · C06/D05/P01。现场 curl 成功返回 200、1008 字节，关键词检索只见 DNS，连接仅见历史数据。80 端口出站摘要延迟补查发起时有效的 DNS，管理端明文 80 仅排除同 Host，新增 HTTP 运行状态及入队前解析计数。TestLateDNSAfterClose 和 TestHTTPResponsePreview 覆盖延迟 DNS 与模拟握手、GET、200 响应。Go 全量测试、vet、构建、Linux amd64/arm64 交叉编译和前端构建通过。实际监听端口、抓包丢失与现场复测待确认，NET01 未通过验收。
 
