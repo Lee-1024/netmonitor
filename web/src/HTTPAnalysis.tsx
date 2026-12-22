@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {Alert, Button, Form, Input, message, Modal, Select, Table, Tag} from 'antd';
+import {Alert, Button, Form, Input, message, Modal, Select, Switch, Table, Tag} from 'antd';
 import {copyText} from './copyText';
 import {Pagination} from './Pagination';
 import {JsonViewer} from './JsonViewer';
@@ -23,6 +23,17 @@ export function HTTPAnalysis({hosts,credential,revision,request}:Props) {
   const [pair,setPair]=useState<Result>();
   const [error,setError]=useState('');
   const [detailError,setDetailError]=useState('');
+  const [autoRefresh,setAutoRefresh]=useState(false);
+  useEffect(()=>{
+    if(!autoRefresh)return;
+    const timer=window.setInterval(()=>window.dispatchEvent(new Event('netmonitor-http-refresh')),10000);
+    return ()=>window.clearInterval(timer);
+  },[autoRefresh]);
+  useEffect(()=>{
+    const refresh=()=>setPages(p=>[...p.slice(0,1)]);
+    window.addEventListener('netmonitor-http-refresh',refresh);
+    return ()=>window.removeEventListener('netmonitor-http-refresh',refresh);
+  },[]);
   useEffect(()=>{
     setList(undefined);setError('');
     if(!credential)return;
@@ -59,7 +70,7 @@ export function HTTPAnalysis({hosts,credential,revision,request}:Props) {
       <Form.Item noStyle shouldUpdate>{({getFieldValue})=>getFieldValue('kind')==='http_response' &&
         <Form.Item label="状态码" name="http_status"><Input type="number" min={100} max={599} placeholder="100–599"/></Form.Item>}
       </Form.Item>
-      <Button type="primary" htmlType="submit">检索</Button>
+      <Button type="primary" htmlType="submit">检索</Button><span>自动刷新 <Switch checked={autoRefresh} onChange={setAutoRefresh}/></span>
     </Form>
     {error && <Alert type="error" message={error}/>}
     <Table<Item> className="data-table" size="small" pagination={false} scroll={{x:1050}}
