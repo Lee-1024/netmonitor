@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react';
 import {Alert, Button, Form, Input, Modal, Select, Table, Tag} from 'antd';
 import {Pagination} from './Pagination';
+import {JsonViewer} from './JsonViewer';
 
 type Item = {
   id: string; host_id: string; received_at: string; kind: string;
@@ -88,7 +89,7 @@ export function HTTPAnalysis({hosts,credential,revision,request}:Props) {
         {['http_request','http_response'].map(kind=>{
           const matches=rows.filter(r=>r.kind===kind);
           return <section key={kind}><h3>{kind==='http_request'?'请求':'响应'}</h3>
-            {matches.length?matches.map(r=><pre key={r.id} className="json-detail">{JSON.stringify(r.payload,null,2)}</pre>):
+            {matches.length?matches.map(r=><JsonViewer key={r.id} value={r.payload}/>):
               <p>最近 24 小时内未查到关联记录，无法据此判断请求是否失败。</p>}
           </section>
         })}</>}

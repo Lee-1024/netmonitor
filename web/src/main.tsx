@@ -11,6 +11,7 @@ import {AccountGate, UsersPage} from './accounts';
 import {HTTPAnalysis} from './HTTPAnalysis';
 import {EventTable} from './EventTable';
 import {ConsoleLayout} from './ConsoleLayout';
+import {JsonViewer} from './JsonViewer';
 type Row = Record<string, unknown>;
 const date=(v:unknown)=>v?new Date(String(v)).toLocaleString('zh-CN'):'—';
 function App({username, accountControls}: {username?: string; accountControls?: React.ReactNode}){
@@ -77,7 +78,7 @@ function App({username, accountControls}: {username?: string; accountControls?: 
  options={[{value: "", label: "请选择版本"}, ...[...new Set(releases.map(r=>String(r.version)))].map(v => ({value: v, label: v}))]}/></label><Button type="primary" htmlType="submit" disabled={sending||!target||!version}>{sending?'提交中…':'提交升级'}</Button></Form></section><section className="panel"><div className="panel-head"><h2>升级记录</h2></div>{table(upgrades,[['host_id','主机'],['version','目标版本'],['status','状态'],['message','执行信息'],['updated_at','更新时间']])}</section><section className="panel"><div className="panel-head"><h2>可用发布</h2></div>{table(releases,[['version','版本'],['os','系统'],['arch','架构'],['sha256','SHA-256']],true)}</section></>}
  </ConsoleLayout>
  <Modal title="原始数据" open={detail !== null} footer={null} width={860} onCancel={() => setDetail(null)}>
-  <pre className="json-detail">{JSON.stringify(detail, null, 2)}</pre>
+ <JsonViewer value={detail}/>
  </Modal></>
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><ConfigProvider locale={zhCN} theme={{token: {colorPrimary: "#214fab", controlHeight: 44, borderRadius: 6, fontFamily: "inherit"}}}><AccountGate>{(username, accountControls) => <App username={username} accountControls={accountControls}/>}</AccountGate></ConfigProvider></React.StrictMode>);
