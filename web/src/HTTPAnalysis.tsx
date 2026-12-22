@@ -78,13 +78,20 @@ export function HTTPAnalysis({hosts,credential,revision,request}:Props) {
     <Modal open={!!selected} title="HTTP 请求与响应" width={820} footer={null} onCancel={()=>select(undefined)}>
       <p>请求 ID　{selected?.payload.request_id}</p>
       {detailError?<Alert type="error" message={detailError}/>:!rows?'正在读取…':
-        ['http_request','http_response'].map(kind=>{
+        <>
+        {rows.some(r=>r.kind==='http_request') && rows.some(r=>r.kind==='http_response') && (()=>{
+          const response=rows.find(r=>r.kind==='http_response');
+          const code=response?.payload.status??0;
+          return <Alert type={code>=500?'error':code>=400?'warning':'success'} message={code?`已关联请求和响应，HTTP ${code}`:'已关联请求和响应'}/>;
+        })()}
+        {(!rows.some(r=>r.kind==='http_request')||!rows.some(r=>r.kind==='http_response')) && <Alert type="warning" message={!rows.some(r=>r.kind==='http_request')?'缺少请求记录':'缺少响应记录，可能是超时、截断或采集丢失'}/>} 
+        {['http_request','http_response'].map(kind=>{
           const matches=rows.filter(r=>r.kind===kind);
           return <section key={kind}><h3>{kind==='http_request'?'请求':'响应'}</h3>
             {matches.length?matches.map(r=><pre key={r.id} className="json-detail">{JSON.stringify(r.payload,null,2)}</pre>):
               <p>最近 24 小时内未查到关联记录，无法据此判断请求是否失败。</p>}
           </section>
-        })}
+        })}</>}
     </Modal>
   </section>
 }
