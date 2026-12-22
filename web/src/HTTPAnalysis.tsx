@@ -1,5 +1,6 @@
 import {useEffect, useState} from 'react';
-import {Alert, Button, Form, Input, Modal, Select, Table, Tag} from 'antd';
+import {Alert, Button, Form, Input, message, Modal, Select, Table, Tag} from 'antd';
+import {copyText} from './copyText';
 import {Pagination} from './Pagination';
 import {JsonViewer} from './JsonViewer';
 
@@ -77,7 +78,7 @@ export function HTTPAnalysis({hosts,credential,revision,request}:Props) {
       onFirst={()=>setPages([''])} onPrevious={()=>setPages(p=>p.slice(0,-1))}
       onNext={()=>list?.next_cursor&&setPages(p=>[...p,list.next_cursor])}/>
     <Modal open={!!selected} title="HTTP 请求与响应" width={820} footer={null} onCancel={()=>select(undefined)}>
-      <p className="http-request-id">请求 ID　<code>{selected?.payload.request_id}</code> <Button size="small" onClick={()=>selected?.payload.request_id && navigator.clipboard?.writeText(selected.payload.request_id)}>复制</Button></p>
+      <p className="http-request-id">请求 ID　<code>{selected?.payload.request_id}</code> <Button size="small" onClick={async()=>{if(selected?.payload.request_id){const ok=await copyText(selected.payload.request_id);message[ok?'success':'error'](ok?'请求 ID 已复制':'复制失败，请手动选择文本')}}}>复制</Button></p>
       {detailError?<Alert type="error" message={detailError}/>:!rows?'正在读取…':
         <>
         {rows.some(r=>r.kind==='http_request') && rows.some(r=>r.kind==='http_response') && (()=>{

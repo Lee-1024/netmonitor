@@ -1,5 +1,6 @@
 import {useState} from 'react';
-import {Button, Tag} from 'antd';
+import {Button, message, Tag} from 'antd';
+import {copyText} from './copyText';
 
 function valueLabel(value: unknown): string {
   if (value === null) return 'null';
@@ -23,5 +24,6 @@ function Node({name, value, depth = 0}: {name?: string; value: unknown; depth?: 
 
 export function JsonViewer({value}: {value: unknown}) {
   const text = JSON.stringify(value, null, 2);
-  return <div className="json-viewer"><div className="json-toolbar"><span>结构化数据</span><Button size="small" onClick={() => navigator.clipboard?.writeText(text)}>复制 JSON</Button></div><Node value={value}/></div>;
+  const copy = async () => { const ok = await copyText(text); message[ok ? 'success' : 'error'](ok ? 'JSON 已复制' : '复制失败，请手动选择文本'); };
+  return <div className="json-viewer"><div className="json-toolbar"><span>结构化数据</span><Button size="small" onClick={copy}>复制 JSON</Button></div><Node value={value}/></div>;
 }
