@@ -40,7 +40,9 @@ sudo env NETMONITOR_HTTP_PREVIEW=1 bash deploy/start.sh
 
 已登录 root 时可用 `NETMONITOR_HTTP_PREVIEW=1 bash deploy/start.sh`。开关仅对本次启动有效，恢复原命令启动即可关闭。
 
-等待 Agent 启动后，在同机另一个终端执行 `curl -4 --http1.1 --noproxy '*' http://example.com/`。在「事件列表」选择「HTTP 首请求」，检索 `example.com`，预期看到 GET 和 Host。仅支持 IPv4 明文 80 端口的第一条请求。若管理端自身使用明文 80 端口，Agent 排除与管理端 Host 相同的请求，其他 Host 仍可采集。
+等待 Agent 启动后，在同机另一个终端执行 `curl -4 --http1.1 --noproxy '*' http://example.com/`。在「事件列表」选择「HTTP 首请求」，检索 `example.com`，预期看到 GET 和 Host。默认识别所有端口的明文 HTTP/1.x。排除与明文管理端 Host 和端口一致的请求。
+
+可选白名单示例为 `NETMONITOR_HTTP_PREVIEW=1 NETMONITOR_HTTP_PORTS=80,8080,3000 bash deploy/start.sh`。端口为 1–65535，逗号分隔，留空表示全部。白名单在用户态限制跟踪范围，抓包套接字仍接收所有端口的 TCP 流量。
 
 同时设置 `NETMONITOR_POSTGRES_DSN` 和 `NETMONITOR_CLICKHOUSE_DSN` 后，通过原启动脚本启动双库模式。DSN 示例为 `postgres://user:password@pg:5432/netmonitor?sslmode=require` 和 `clickhouse://user:password@ch:9000/netmonitor`。请通过私有环境配置注入真实密码。数据库需预先创建，账号需有建表及对应读写权限。
 
@@ -65,7 +67,7 @@ SSL_CERT_FILE=/etc/netmonitor/ca.pem
 
 ### 对照 HTTP 首响应
 
-按上文开启 HTTP 预览。向可访问的 IPv4 明文 HTTP 80 端口服务发起请求，例如以下命令。
+按上文开启 HTTP 预览。向可访问的 IPv4 或无扩展头 IPv6 明文 HTTP/1.x 服务发起请求，例如以下命令。
 
 ```bash
 curl -4 --http1.1 --noproxy '*' -sS -o /dev/null -w 'HTTP %{http_code}\n' http://example.com/
@@ -73,13 +75,13 @@ curl -4 --http1.1 --noproxy '*' -sS -o /dev/null -w 'HTTP %{http_code}\n' http:/
 
 在「事件列表」选择「HTTP 首响应」，按 Host 搜索并对照状态码。打开 JSON，复制 request_id，切换到「全部类型」搜索该值，可核对同一次请求和响应。两条记录的端点均按客户端到服务器排列。耗时从请求头收齐到最终响应头收齐，包含可能的请求体上传时间，不含响应正文下载。100 等临时响应会跳过，101 作为协议切换结果。
 
-启用时会增加源端口 80 的回包采集量。请求和响应各最多跟踪 1024 条，每阶段最多 8 KiB 和 10 秒。支持串行复用，按 Content-Length 或 chunked 分帧跳过正文。分块长度行及尾字段区各限 8 KiB。格式异常或一包内包含多条完整请求时停止后续跟踪。流水线请求不保证配对。缺段、超限、超时或未观测到响应时可能只有请求事件，不能据此判定请求失败。
+启用时会增加TCP 双向报文采集量。请求和响应各最多跟踪 1024 条，每阶段最多 8 KiB 和 10 秒。支持串行复用，按 Content-Length 或 chunked 分帧跳过正文。分块长度行及尾字段区各限 8 KiB。格式异常或一包内包含多条完整请求时停止后续跟踪。流水线请求不保证配对。缺段、超限、超时或未观测到响应时可能只有请求事件，不能据此判定请求失败。
 
 ### 只有 DNS 事件时如何排查
 
 启动日志中检查 http_preview_active。打开主机资产清单，记录同一主机的 HTTP 预览、首请求数和首响应数。测试后等待一个心跳周期（约 30 秒）再刷新。两项计数在 Agent 重启后清零，统计入队前的解析结果，会包含其他进程的流量。
 
-- 两项都不增加时，检查预览开关、IPv4 端口 80、抓包队列丢包及是否抓到 SYN。
+- 两项都不增加时，检查预览开关、端口白名单、抓包队列丢包及是否抓到 SYN。
 - 只有请求增加时，检查回包是否走同一接口、是否缺段、响应头是否超过 8 KiB 或超过 10 秒。
 - 两项增加但事件为空时，先清空筛选，再检查待上传事件数和队列丢弃数。
 - 对照 curl 的 `-w 'HTTP %{http_code} %{local_ip}:%{local_port} -> %{remote_ip}:%{remote_port}\n'`。连接摘要只在 TCP 关闭后生成，先取消域名过滤按进程 curl 查找对应端点。

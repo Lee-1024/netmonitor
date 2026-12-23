@@ -1,6 +1,6 @@
 # Netmonitor 开发与验收台账
 
-核对日期 2026-12-23，代码基线 `f99180c`。按 2026-12-04 系统设计第 4–9、12 节及本地 docs/development 下的 roadmap.md、acceptance.md 编号核对。原 docs 目录被 Git 忽略，本表保留编号及验收条件，随代码提交。
+核对日期 2026-12-23，代码基线 `29c5d4e`。按 2026-12-04 系统设计第 4–9、12 节及本地 docs/development 下的 roadmap.md、acceptance.md 编号核对。原 docs 目录被 Git 忽略，本表保留编号及验收条件，随代码提交。
 
 **阶段一仍在开发，尚未通过发布验收。** 37 个工作包中 2 项完成、29 项部分完成、6 项待开发。工作包大小不同，数量不能换算为完成百分比。完成按整个工作包判定，部分完成表示已有实现或验证入口，待开发表示未找到对应实现。
 
@@ -74,6 +74,8 @@
 | L701 | HTTP 拆包、HTTP/2 多路、流式 gRPC | 关联正确、状态区分、不完整显式标记 | 待验收 |
 
 ## 变更与验证记录
+
+- 29c5d4e · P01。启用 HTTP 预览后默认全端口，支持 IPv4、无扩展头 IPv6 及可选端口白名单。TestCustomHTTPPorts 覆盖源端口 80 到服务端 8080 的双向匹配、管理端排除和 TLS 跳过。Go 全量测试、vet、Linux amd64/arm64 构建通过。实际流量开销与实机抓包待验证。
 
 - f99180c · P01。支持分块 POST 后串行 GET，按请求 ID 验证 204 和 200 两次响应。TestChunkBoundaries 与 TestHTTPResponsePreview 覆盖分段、扩展、尾字段、正文伪请求、超限及截断。go test -count=1 ./...、go vet ./...、Linux amd64/arm64 Agent 交叉编译通过。尚未实机验证。
 

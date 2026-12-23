@@ -114,6 +114,6 @@ docs/ 保留本地不再跟踪，旧历史仍含早期文档；没有重写历�
 
 同机测试在仓库根目录执行 `sudo env NETMONITOR_HTTP_PREVIEW=1 bash deploy/start.sh`。脚本直接启动 Agent，无需创建 agent.env。详见[启动和验证步骤](deploy/README.md#同机测试开启-http-首请求预览)。
 
-受管 Linux Agent 默认关闭。设置环境变量 `NETMONITOR_HTTP_PREVIEW=1` 并重启 Agent，在事件列表选择“HTTP 首请求”。管理端使用明文 80 端口时仅排除管理端 Host，避免递归上报。心跳字段为 `http_preview_active`。
+受管 Linux Agent 默认关闭。设置环境变量 `NETMONITOR_HTTP_PREVIEW=1` 并重启 Agent，在事件列表选择“HTTP 首请求”。仅排除与明文管理端 Host 和端口一致的请求，避免递归上报。心跳字段为 `http_preview_active`。
 
-与 UDP 共用采集套接字，启用后可能增加丢包。仅识别 IPv4 目的端口 80、观测到 SYN 且首个 HTTP/1.x 请求头完整的连接。最多跟踪 1024 条，每条上限 8 KiB、10 秒。缺包、乱序、超限时可能没有事件。上报请求 ID、方法、Host、来源、目的、时间以及观测到的首响应状态码和头部耗时，不保存路径、查询参数、其他请求头或正文。事件不代表服务器接受请求。连接摘要可关联首请求方法和 Host。支持固定长度和 chunked 请求的串行复用，暂不解析 HTTPS。
+与 UDP 共用采集套接字，启用后可能增加丢包。启用后默认识别所有 TCP 端口，可设置 `NETMONITOR_HTTP_PORTS=80,8080,3000` 限制解析范围。支持未分片 IPv4 和无扩展头 IPv6，要求观测到 SYN 且首个 HTTP/1.x 请求头完整的连接。最多跟踪 1024 条，每条上限 8 KiB、10 秒。缺包、乱序、超限时可能没有事件。上报请求 ID、方法、Host、来源、目的、时间以及观测到的首响应状态码和头部耗时，不保存路径、查询参数、其他请求头或正文。事件不代表服务器接受请求。连接摘要可关联首请求方法和 Host。支持固定长度和 chunked 请求的串行复用，暂不解析 HTTPS。
