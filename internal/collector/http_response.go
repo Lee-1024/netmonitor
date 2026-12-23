@@ -67,11 +67,10 @@ func (h *httpTracker) response(k httpKey, seq uint32, flags byte, data []byte, n
 		out.Status = resp.StatusCode
 		ns := elapsed.Nanoseconds()
 		out.HeaderDurationNS = &ns
-		v.data = nil
-		v.offset = 0
-		v.start = now
-		if flags&1 != 0 {
-			delete(h.responses, k)
+		// 最终响应只消费一次请求 ID，后续正文不能产生第二条状态记录。
+		delete(h.responses, k)
+		if flags&1 != 0 || resp.StatusCode == 101 {
+			delete(h.pending, k)
 		}
 		return &out
 	}

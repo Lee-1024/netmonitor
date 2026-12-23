@@ -92,7 +92,7 @@ func TestHTTPPreviewKeepAliveParsesSecondRequest(t *testing.T) {
 	a := h.observe(packet(2, first), 1, now)
 	second := "GET /two HTTP/1.1\r\nHost: example.org\r\n\r\n"
 	b := h.observe(packet(2+uint32(len(first)), second), 1, now)
-	if a == nil || b == nil || a.RequestID == b.RequestID || len(h.pending) != 1 {
+	if a == nil || b == nil || a.RequestID == b.RequestID || !b.reused || len(h.responses) != 1 {
 		t.Fatalf("keep-alive requests were not separated: %+v %+v", a, b)
 	}
 }
@@ -104,6 +104,7 @@ func TestHTTPResponsePreview(t *testing.T) {
 	}
 	var h httpTracker
 	now := time.Now()
+	ack := uint32(900)
 	send := func(reverse bool, seq uint32, flags byte, data string) *HTTPPreview {
 		b := make([]byte, 40+len(data))
 		b[0] = 69
@@ -116,7 +117,7 @@ func TestHTTPResponsePreview(t *testing.T) {
 		}
 		binary.BigEndian.PutUint16(b[2:], uint16(len(b)))
 		binary.BigEndian.PutUint32(b[24:], seq)
-		binary.BigEndian.PutUint32(b[28:], 900)
+		binary.BigEndian.PutUint32(b[28:], ack)
 		copy(b[40:], data)
 		if n, _ := vm.Run(b); n == 0 {
 			t.Fatal("filtered")
@@ -151,6 +152,37 @@ func TestHTTPResponsePreview(t *testing.T) {
 		t.Fatal(string(raw))
 	}
 	full := "HTTP/1.1 200 OK\r\n\r\n"
+	get := "GET / HTTP/1.1\r\nHost: example.org\r\n\r\n"
+	start()
+	reply := "HTTP/1.1 200 OK\r\nContent-Length: 19\r\n\r\n"
+	send(true, 900, 16, reply)
+	if send(true, 900+uint32(len(reply)), 16, full) != nil {
+		t.Fatal("response body interpreted as second status")
+	}
+	send(false, 1, 2, "")
+	post := "POST / HTTP/1.1\r\nHost: example.org\r\nContent-Length: 37\r\n\r\n"
+	a := send(false, 2, 16, post)
+	if len(get) != 37 || send(false, 2+uint32(len(post)), 16, get) != nil {
+		t.Fatal("request body interpreted as GET", len(get))
+	}
+	empty := "HTTP/1.1 204 No Content\r\n\r\n"
+	if response := send(true, 900, 16, empty); a == nil || response == nil || response.RequestID != a.RequestID {
+		t.Fatal("POST response mismatch")
+	}
+	ack += uint32(len(empty))
+	b := send(false, 2+uint32(len(post)+len(get)), 16, get)
+	if b == nil || b.RequestID == a.RequestID {
+		t.Fatal("missing subsequent GET")
+	}
+	if response := send(true, ack, 16, full); response == nil || response.RequestID != b.RequestID {
+		t.Fatal("GET response mismatch")
+	}
+	ack = 900
+	a = start()
+	send(false, 2+uint32(len(get)), 16, get)
+	if response := send(true, 900, 16, full); response == nil || response.RequestID != a.RequestID {
+		t.Fatal("pipelined request overwrote first ID")
+	}
 	if send(true, 900, 16, full) != nil {
 		t.Fatal("duplicate")
 	}

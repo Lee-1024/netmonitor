@@ -21,6 +21,9 @@ type hostCache struct {
 func newHostCache() *hostCache { return &hostCache{entries: make(map[[2]string]hostRecord)} }
 
 func (c *hostCache) record(r HTTPPreview, ns uint64) {
+	if r.reused {
+		return
+	}
 	host := r.Host
 	if name, _, err := net.SplitHostPort(host); err == nil {
 		host = name

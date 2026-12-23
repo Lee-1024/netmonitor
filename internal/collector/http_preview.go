@@ -15,6 +15,7 @@ import (
 )
 
 type HTTPPreview struct {
+	reused           bool
 	RequestID        string    `json:"request_id"`
 	Status           int       `json:"status,omitempty"`
 	HeaderDurationNS *int64    `json:"header_duration_ns,omitempty"`
@@ -61,10 +62,12 @@ type httpKey struct {
 	iface    int
 }
 type httpHead struct {
-	ack   uint32
-	next  uint32
-	start time.Time
-	data  []byte
+	remaining int64
+	reused    bool
+	ack       uint32
+	next      uint32
+	start     time.Time
+	data      []byte
 }
 type httpTracker struct {
 	excludeHost string
@@ -151,16 +154,28 @@ func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
 		delete(h.pending, k)
 		return nil
 	}
+	// 只计数跳过固定长度正文，不把正文交给下一次请求的头部解析器。
+	if v.remaining > 0 {
+		n := min(int64(len(data)), v.remaining)
+		v.remaining -= n
+		v.next += uint32(n)
+		data = data[n:]
+		if len(data) == 0 {
+			return nil
+		}
+	}
 	if len(v.data) == 0 {
 		v.ack = binary.BigEndian.Uint32(t[8:])
 	}
 	const limit = 8192
+	buffered := len(v.data) + len(data)
 	v.next += uint32(len(data))
 	v.data = append(v.data, data[:min(len(data), limit-len(v.data))]...)
 	i := bytes.Index(v.data, []byte("\r\n\r\n"))
 	if i < 0 && len(v.data) < limit {
 		return nil
 	}
+	delete(h.pending, k)
 	if i < 0 {
 		return nil
 	}
@@ -180,18 +195,21 @@ func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
 	var id [16]byte
 	rand.Read(id[:])
 	req := HTTPPreview{Kind: "http_request", Method: r.Method, Host: r.Host, Source: k.src.String(), Destination: k.dst.String(), ObservedAt: now.UTC(), RequestID: hex.EncodeToString(id[:])}
+	req.reused = v.reused
+	// 未完成的响应仍属于较早的请求。流水线场景保留请求记录，停止后续配对。
+	if h.responses[k] != nil {
+		return &req
+	}
 	if flags&16 != 0 && len(h.responses) < 1024 {
 		if h.responses == nil {
 			h.responses = make(map[httpKey]*responseHead)
 		}
 		h.responses[k] = &responseHead{request: req, start: now, next: v.ack}
 	}
-	// Keep-alive connections may carry another request. Reset only the
-	// completed request buffer and preserve the next TCP sequence number.
-	v.data = nil
-	v.start = now
-	if flags&1 != 0 {
-		delete(h.pending, k)
+	// 不确定下一条消息边界时停止跟踪，直到新 SYN。
+	remaining := r.ContentLength - int64(buffered-i-4)
+	if flags&1 == 0 && !r.Close && len(r.TransferEncoding) == 0 && remaining >= 0 && r.Header.Get("Upgrade") == "" {
+		h.pending[k] = &httpHead{next: v.next, start: now, remaining: remaining, reused: true}
 	}
 	return &req
 }

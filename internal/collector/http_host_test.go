@@ -9,6 +9,7 @@ func TestHostWithoutDNS(t *testing.T) {
 	c.Apply(e)
 	r := HTTPPreview{Source: e.Local, Destination: e.Remote, Method: "POST", Host: "WWW.Baidu.com:80"}
 	c.http.record(r, 120)
+	c.http.record(HTTPPreview{Source: e.Local, Destination: e.Remote, Host: "other.test", Method: "GET", reused: true}, 130)
 	e.NewState = "close"
 	e.KernelNS = 150
 	got := c.Apply(e)
