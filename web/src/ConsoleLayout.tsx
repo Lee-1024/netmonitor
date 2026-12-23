@@ -18,6 +18,7 @@ const groups = [
   { label: "管理", pages: [
     { id: 3, title: "版本升级", description: "管理 Agent 发布版本和升级任务。" },
     { id: 9, title: "用户管理", description: "管理控制台登录账号。" },
+    { id: 11, title: "Agent 配置", description: "管理 Agent 的 HTTP 采集策略。" },
   ] },
 ];
 

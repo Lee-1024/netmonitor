@@ -12,6 +12,7 @@ import {HTTPAnalysis} from './HTTPAnalysis';
 import {EventTable} from './EventTable';
 import {ConsoleLayout} from './ConsoleLayout';
 import {JsonViewer} from './JsonViewer';
+import {AgentConfig} from './AgentConfig';
 type Row = Record<string, unknown>;
 const date=(v:unknown)=>v?new Date(String(v)).toLocaleString('zh-CN'):'—';
 function App({username, accountControls}: {username?: string; accountControls?: React.ReactNode}){
@@ -69,7 +70,7 @@ function App({username, accountControls}: {username?: string; accountControls?: 
   onFirst={()=>setPagesSeen([''])}
   onPrevious={()=>setPagesSeen(current=>current.slice(0,-1))}
   onNext={()=>setPagesSeen(current=>[...current,next])}/></section>}
- {page===10&&<HTTPAnalysis hosts={hosts} request={api} revision={revision} credential={username||token}/>}
+ {page===10&&<HTTPAnalysis hosts={hosts} request={api} revision={revision} credential={username||token}/>} {page===11&&<AgentConfig hosts={hosts} request={api}/>} 
  {page===9&&<UsersPage/>}{page===8&&<Interfaces hosts={hosts}/>}{page>=4&&page<=7&&<NetworkView key={page} mode={page===4?"connections":page===5?"services":page===6?"trends":"udp"} hosts={hosts} revision={revision} credential={username||token} request={api}/>}{page===3&&<><section className="panel"><div className="panel-head"><div><h2>导入发布清单</h2><p>粘贴签名发布清单 JSON，或选择本地文件。服务端将验证清单。</p></div></div><Form className="filters release-form" onFinish={async ()=>{setImporting(true);setError('');try{const data=JSON.parse(manifest);if(!data||Array.isArray(data)||typeof data!=='object')throw new Error('清单必须是 JSON 对象');await api('releases',{method:'POST',body:JSON.stringify(data)});setNotice('发布清单已导入。');setManifest('');refresh(x=>x+1)}catch(e){setError((e as Error).message)}finally{setImporting(false)}}}><label className="manifest">发布清单<Input.TextArea required rows={7} value={manifest} onChange={e=>setManifest(e.target.value)} placeholder='{"version":"1.0.0", ...}'/></label><Upload accept=".json,application/json" showUploadList={false} beforeUpload={async file => {
     try { setManifest(await file.text()); } catch { setError('无法读取所选文件'); }
     return Upload.LIST_IGNORE;
