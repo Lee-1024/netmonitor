@@ -11,6 +11,8 @@ import (
 	"netmonitor/internal/pipeline"
 	"os"
 	"runtime"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -49,7 +51,11 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 		logger.Info("HTTP 预览排除管理端 Host", "host", excludeHost)
 	}
 	if httpPreview {
-		ctx, err = collector.WithHTTPPorts(ctx, os.Getenv("NETMONITOR_HTTP_PORTS"))
+		ports := make([]string, 0, len(agentConfig.HTTP.ParsePorts))
+		for _, p := range agentConfig.HTTP.ParsePorts {
+			ports = append(ports, strconv.Itoa(int(p)))
+		}
+		ctx, err = collector.WithHTTPPorts(ctx, strings.Join(ports, ","))
 		if err != nil {
 			return err
 		}
@@ -125,7 +131,7 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 		var interfaces interfaceSampler
 		var tcp, udp, udp6 protocolSampler
 		for {
-			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "dns_capture_active": dnsActive.Load(), "http_ports": os.Getenv("NETMONITOR_HTTP_PORTS"), "limitations": []string{"UDP 含套接字快照和观察到的通信；DNS 支持 UDP 53，HTTP 预览支持明文 HTTP/1.x，HTTPS/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
+			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "dns_capture_active": dnsActive.Load(), "http_preview_active": httpPreview, "http_ports": ports, "limitations": []string{"UDP 含套接字快照和观察到的通信；DNS 支持 UDP 53，HTTP 预览支持明文 HTTP/1.x，HTTPS/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
 			meta["http_preview_active"] = httpPreview && dnsActive.Load()
 			if httpPreview {
 				meta["http_requests_seen"] = requests.Load()
