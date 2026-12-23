@@ -44,6 +44,10 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 	loss := &collector.LossCounters{}
 	ctx = collector.WithLossCounters(ctx, loss)
 	httpPreview := agentConfig.HTTP.Enabled
+	ports := make([]string, 0, len(agentConfig.HTTP.ParsePorts))
+	for _, p := range agentConfig.HTTP.ParsePorts {
+		ports = append(ports, strconv.Itoa(int(p)))
+	}
 	var requests, responses atomic.Uint64
 	excludeHost := ""
 	if u, err := url.Parse(opts.ServerURL); httpPreview && err == nil && u.Scheme == "http" {
@@ -51,10 +55,6 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 		logger.Info("HTTP 预览排除管理端 Host", "host", excludeHost)
 	}
 	if httpPreview {
-		ports := make([]string, 0, len(agentConfig.HTTP.ParsePorts))
-		for _, p := range agentConfig.HTTP.ParsePorts {
-			ports = append(ports, strconv.Itoa(int(p)))
-		}
 		ctx, err = collector.WithHTTPPorts(ctx, strings.Join(ports, ","))
 		if err != nil {
 			return err
