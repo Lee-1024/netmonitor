@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"strings"
+	"net/netip"
 	"sync"
 	"time"
 )
@@ -49,6 +49,7 @@ func WatchNetwork(ctx context.Context, logger *slog.Logger, filter TCPFilter, em
 	summaries.http, _ = ctx.Value(hostCacheKey{}).(*hostCache)
 	summaries.dns, _ = ctx.Value(dnsCacheKey{}).(*DNSCache)
 	var pending summaryQueue
+	ports, _ := ctx.Value(httpPortsKey{}).(httpPorts)
 	if summaries.http != nil || summaries.dns != nil {
 		pending = make(summaryQueue, 1024)
 	}
@@ -89,7 +90,8 @@ func WatchNetwork(ctx context.Context, logger *slog.Logger, filter TCPFilter, em
 					if summaries.http != nil && !summary.Partial && summary.HTTPHost == "" {
 						summary.HTTPHost, summary.HTTPMethod = summaries.http.take(summary.Local, summary.Remote, summary.FirstNS, summary.LastNS)
 					}
-					if (summaries.http != nil || len(summary.DNSCandidates) == 0) && pending.deferHTTP(summary) {
+					peer, _ := netip.ParseAddrPort(summary.Remote)
+					if (summaries.http != nil && (len(ports) == 0 || ports[peer.Port()]) || len(summary.DNSCandidates) == 0) && pending.deferHTTP(summary) {
 						return nil
 					}
 					return send(summary)
@@ -126,9 +128,9 @@ type pendingSummary struct {
 }
 type summaryQueue chan pendingSummary
 
-// 只延后缺少 HTTP 证据的出站 80 端口摘要。队列满时直接发送，避免阻塞 TCP 采集。
+// 队列满时直接发送，避免阻塞 TCP 采集。
 func (q summaryQueue) deferHTTP(s *ConnectionSummary) bool {
-	if q == nil || s.Partial || s.HTTPHost != "" || !strings.HasSuffix(s.Remote, ":80") {
+	if q == nil || s.Partial || s.HTTPHost != "" {
 		return false
 	}
 	select {

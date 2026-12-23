@@ -67,7 +67,10 @@ func TestDelayedHostSummary(t *testing.T) {
 
 func TestDelayedHostEligibility(t *testing.T) {
 	q := make(summaryQueue, 4)
-	for _, s := range []ConnectionSummary{{Remote: "10.0.0.1:443"}, {Remote: "10.0.0.1:80", Partial: true}, {Remote: "10.0.0.1:80", HTTPHost: "test"}} {
+	if !q.deferHTTP(&ConnectionSummary{Remote: "10.0.0.1:8080"}) {
+		t.Fatal("custom port skipped")
+	}
+	for _, s := range []ConnectionSummary{{Remote: "10.0.0.1:80", Partial: true}, {Remote: "10.0.0.1:80", HTTPHost: "test"}} {
 		if q.deferHTTP(&s) {
 			t.Fatal(s)
 		}

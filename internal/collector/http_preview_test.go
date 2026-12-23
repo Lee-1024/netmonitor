@@ -82,7 +82,7 @@ func TestHTTPPreview(t *testing.T) {
 	if send(41, 16, req) == nil {
 		t.Fatal("GET")
 	}
-	h.excludeHost = "127.0.0.1"
+	h.excludeHost = httpAuthority("127.0.0.1")
 	send(60, 2, "")
 	if send(61, 16, "POST /api/v1/agent/events HTTP/1.1\r\nHost: 127.0.0.1:80\r\n\r\n") != nil || len(h.responses) > 0 {
 		t.Fatal("agent upload captured")
@@ -93,12 +93,83 @@ func TestHTTPPreview(t *testing.T) {
 	}
 	other := packet(1, 2, "")
 	other[23] = 81
-	if n, _ := vm.Run(other); n != 0 {
+	if n, _ := vm.Run(other); n == 0 {
 		t.Fatal("port")
 	}
 	other[9] = 17
 	if n, _ := vm.Run(other); n == 0 {
 		t.Fatal("UDP")
+	}
+}
+
+func TestCustomHTTPPorts(t *testing.T) {
+	for _, bad := range []string{"0", "65536", "80,,8080", "foo"} {
+		if _, err := WithHTTPPorts(t.Context(), bad); err == nil {
+			t.Fatal(bad)
+		}
+	}
+	ctx, err := WithHTTPPorts(t.Context(), "8080, 3000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	vm, err := bpf.NewVM(httpUDPFilter())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, off := range []int{20, 40} {
+		var h httpTracker
+		send := func(reverse bool, flags byte, seq uint32, data string) *HTTPPreview {
+			b := make([]byte, off+20+len(data))
+			if off == 20 {
+				b[0], b[9] = 69, 6
+				binary.BigEndian.PutUint16(b[2:], uint16(len(b)))
+			} else {
+				b[0], b[6] = 96, 6
+				binary.BigEndian.PutUint16(b[4:], uint16(len(b)-40))
+			}
+			tcp := b[off:]
+			src, dst := uint16(80), uint16(8080)
+			if reverse {
+				src, dst = dst, src
+			}
+			binary.BigEndian.PutUint16(tcp, src)
+			binary.BigEndian.PutUint16(tcp[2:], dst)
+			binary.BigEndian.PutUint32(tcp[4:], seq)
+			binary.BigEndian.PutUint32(tcp[8:], 700)
+			tcp[12], tcp[13] = 80, flags
+			copy(tcp[20:], data)
+			if n, _ := vm.Run(b); n == 0 {
+				t.Fatal("filtered", off)
+			}
+			return h.observe(b, 1, time.Now())
+		}
+		req := "GET / HTTP/1.1\r\nHost: example.org:8080\r\n\r\n"
+		h.excludeHost = httpAuthority("example.org:8033")
+		h.ports = httpPorts{3000: true}
+		send(false, 2, 1, "")
+		if send(false, 16, 2, req) != nil {
+			t.Fatal("port whitelist ignored")
+		}
+		h.ports = ctx.Value(httpPortsKey{}).(httpPorts)
+		send(false, 2, 1, "")
+		if send(false, 16, 2, strings.ReplaceAll(req, "8080", "8033")) != nil {
+			t.Fatal("management host captured")
+		}
+		if off == 20 {
+			h.ports = nil
+		}
+		send(false, 2, 1, "")
+		send(true, 18, 699, "")
+		a := send(false, 16, 2, req)
+		b := send(true, 16, 700, "HTTP/1.1 204 No Content\r\n\r\n")
+		if a == nil || b == nil || a.RequestID != b.RequestID || b.Status != 204 || !strings.HasSuffix(a.Destination, ":8080") {
+			t.Fatal(off, a, b)
+		}
+		send(false, 2, 1, "")
+		send(false, 16, 2, "\x16\x03\x01")
+		if len(h.pending) != 0 {
+			t.Fatal("TLS retained")
+		}
 	}
 }
 

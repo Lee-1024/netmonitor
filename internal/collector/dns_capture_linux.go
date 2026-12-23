@@ -24,6 +24,7 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 	program := udpFilter
 	var tracker httpTracker
 	if emitHTTP != nil {
+		tracker.ports, _ = ctx.Value(httpPortsKey{}).(httpPorts)
 		tracker.excludeHost, _ = ctx.Value(excludedHTTPHostKey{}).(string)
 		program = httpUDPFilter()
 	}
@@ -97,7 +98,7 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 		if !ok || (link.Hatype == unix.ARPHRD_LOOPBACK && link.Pkttype == unix.PACKET_OUTGOING) {
 			continue
 		}
-		if emitHTTP != nil && n >= 20 && buffer[0]>>4 == 4 && buffer[9] == 6 {
+		if emitHTTP != nil && n >= 40 && ((buffer[0]>>4 == 4 && buffer[9] == 6) || (buffer[0]>>4 == 6 && buffer[6] == 6)) {
 			now := time.Now()
 			received := packetTime(control[:oobn], now)
 			// 将内核报文时间映射到本地单调时钟，避免把队列落盘等待计入响应耗时。

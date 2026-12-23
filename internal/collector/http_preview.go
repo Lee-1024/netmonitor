@@ -7,10 +7,13 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/hex"
+	"fmt"
 	"golang.org/x/net/bpf"
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -30,28 +33,53 @@ type httpSinkKey struct{}
 type excludedHTTPHostKey struct{}
 
 func WithHTTPPreview(ctx context.Context, excludeHost string, emit func(HTTPPreview) error) context.Context {
-	ctx = context.WithValue(ctx, excludedHTTPHostKey{}, dnsName(excludeHost))
+	ctx = context.WithValue(ctx, excludedHTTPHostKey{}, httpAuthority(excludeHost))
 	ctx = context.WithValue(ctx, hostCacheKey{}, newHostCache())
 	return context.WithValue(ctx, httpSinkKey{}, emit)
 }
 
-// 保留 UDP，额外放行 IPv4 TCP 源或目的端口 80。IPv6 仅放行 UDP。
+func httpAuthority(host string) string {
+	if host == "" {
+		return ""
+	}
+	u := url.URL{Host: host}
+	port := u.Port()
+	if port == "" {
+		port = "80"
+	}
+	return dnsName(u.Hostname()) + ":" + port
+}
+
+type httpPortsKey struct{}
+type httpPorts map[uint16]bool
+
+func WithHTTPPorts(ctx context.Context, raw string) (context.Context, error) {
+	if strings.TrimSpace(raw) == "" {
+		return ctx, nil
+	}
+	ports := httpPorts{}
+	for _, part := range strings.Split(raw, ",") {
+		n, err := strconv.ParseUint(strings.TrimSpace(part), 10, 16)
+		if err != nil || n == 0 {
+			return ctx, fmt.Errorf("NETMONITOR_HTTP_PORTS 包含无效端口 %q", part)
+		}
+		ports[uint16(n)] = true
+	}
+	return context.WithValue(ctx, httpPortsKey{}, ports), nil
+}
+
+// 采集 TCP 和 UDP，协议识别由用户态按连接方向完成。
 func httpUDPFilter() []bpf.Instruction {
 	return []bpf.Instruction{
 		bpf.LoadAbsolute{Off: 0, Size: 1},
 		bpf.ALUOpConstant{Op: bpf.ALUOpAnd, Val: 0xf0},
 		bpf.JumpIf{Cond: bpf.JumpEqual, Val: 0x40, SkipTrue: 3},
-		bpf.JumpIf{Cond: bpf.JumpEqual, Val: 0x60, SkipFalse: 11},
+		bpf.JumpIf{Cond: bpf.JumpEqual, Val: 0x60, SkipFalse: 6},
 		bpf.LoadAbsolute{Off: 6, Size: 1},
-		bpf.JumpIf{Cond: bpf.JumpEqual, Val: 17, SkipTrue: 8, SkipFalse: 9},
+		bpf.Jump{Skip: 1},
 		bpf.LoadAbsolute{Off: 9, Size: 1},
-		bpf.JumpIf{Cond: bpf.JumpEqual, Val: 17, SkipTrue: 6},
-		bpf.JumpIf{Cond: bpf.JumpEqual, Val: 6, SkipFalse: 6},
-		bpf.LoadMemShift{Off: 0},
-		bpf.LoadIndirect{Off: 0, Size: 2},
-		bpf.JumpIf{Cond: bpf.JumpEqual, Val: 80, SkipTrue: 2},
-		bpf.LoadIndirect{Off: 2, Size: 2},
-		bpf.JumpIf{Cond: bpf.JumpEqual, Val: 80, SkipFalse: 1},
+		bpf.JumpIf{Cond: bpf.JumpEqual, Val: 17, SkipTrue: 1},
+		bpf.JumpIf{Cond: bpf.JumpEqual, Val: 6, SkipFalse: 1},
 		bpf.RetConstant{Val: 65575},
 		bpf.RetConstant{Val: 0},
 	}
@@ -71,6 +99,7 @@ type httpHead struct {
 	data      []byte
 }
 type httpTracker struct {
+	ports       httpPorts
 	excludeHost string
 	responses   map[httpKey]*responseHead
 	pending     map[httpKey]*httpHead
@@ -94,10 +123,27 @@ func (h *httpTracker) expire(now time.Time) {
 	}
 }
 func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
-	if len(b) < 40 || b[0]>>4 != 4 || b[9] != 6 || binary.BigEndian.Uint16(b[6:])&0x3fff != 0 {
+	if len(b) < 40 {
 		return nil
 	}
-	off, end := int(b[0]&15)*4, int(binary.BigEndian.Uint16(b[2:]))
+	var src, dst netip.Addr
+	var off, end int
+	switch b[0] >> 4 {
+	case 4:
+		if b[9] != 6 || binary.BigEndian.Uint16(b[6:])&0x3fff != 0 {
+			return nil
+		}
+		off, end = int(b[0]&15)*4, int(binary.BigEndian.Uint16(b[2:]))
+		src, dst = netip.AddrFrom4([4]byte(b[12:16])), netip.AddrFrom4([4]byte(b[16:20]))
+	case 6:
+		if b[6] != 6 {
+			return nil
+		}
+		off, end = 40, 40+int(binary.BigEndian.Uint16(b[4:]))
+		src, dst = netip.AddrFrom16([16]byte(b[8:24])), netip.AddrFrom16([16]byte(b[24:40]))
+	default:
+		return nil
+	}
 	if off < 20 || end > len(b) || end < off+20 {
 		return nil
 	}
@@ -106,13 +152,17 @@ func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
 	if size < 20 || size > len(t) {
 		return nil
 	}
-	k := httpKey{netip.AddrPortFrom(netip.AddrFrom4([4]byte(b[12:16])), binary.BigEndian.Uint16(t)), netip.AddrPortFrom(netip.AddrFrom4([4]byte(b[16:20])), binary.BigEndian.Uint16(t[2:])), iface}
+	k := httpKey{netip.AddrPortFrom(src, binary.BigEndian.Uint16(t)), netip.AddrPortFrom(dst, binary.BigEndian.Uint16(t[2:])), iface}
 	seq, flags := binary.BigEndian.Uint32(t[4:]), t[13]
-	if k.dst.Port() != 80 {
-		if k.src.Port() != 80 {
-			return nil
+	reverse := httpKey{k.dst, k.src, iface}
+	if h.responses[reverse] != nil && flags&2 == 0 {
+		if flags&5 != 0 {
+			delete(h.pending, reverse)
 		}
-		return h.response(httpKey{k.dst, k.src, iface}, seq, flags, t[size:], now)
+		return h.response(reverse, seq, flags, t[size:], now)
+	}
+	if len(h.ports) > 0 && !h.ports[k.dst.Port()] {
+		return nil
 	}
 	if flags&6 != 0 {
 		delete(h.responses, k)
@@ -188,6 +238,20 @@ func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
 	buffered := len(v.data) + len(data)
 	v.next += uint32(len(data))
 	v.data = append(v.data, data[:min(len(data), limit-len(v.data))]...)
+	if len(v.data) <= 8 || buffered == len(data) {
+		valid := false
+		for _, method := range []string{"GET ", "POST ", "PUT ", "PATCH ", "HEAD ", "DELETE ", "OPTIONS "} {
+			n := min(len(method), len(v.data))
+			if string(v.data[:n]) == method[:n] {
+				valid = true
+				break
+			}
+		}
+		if !valid {
+			delete(h.pending, k)
+			return nil
+		}
+	}
 	i := bytes.Index(v.data, []byte("\r\n\r\n"))
 	if i < 0 && len(v.data) < limit {
 		return nil
@@ -200,8 +264,8 @@ func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
 	if err != nil || r.ProtoMajor != 1 || r.ProtoMinor > 1 || r.Host == "" || len(r.Host) > 255 || !r.URL.IsAbs() && !bytes.HasPrefix([]byte(r.RequestURI), []byte("/")) {
 		return nil
 	}
-	// 管理端也使用明文 80 时，仅排除此 Host，避免递归采集上传请求。
-	if h.excludeHost != "" && dnsName((&url.URL{Host: r.Host}).Hostname()) == h.excludeHost {
+	// 按管理端主机和端口排除，保留同机其他业务端口。
+	if h.excludeHost != "" && httpAuthority(r.Host) == h.excludeHost {
 		return nil
 	}
 	switch r.Method {

@@ -40,11 +40,15 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 	httpPreview := os.Getenv("NETMONITOR_HTTP_PREVIEW") == "1"
 	var requests, responses atomic.Uint64
 	excludeHost := ""
-	if u, err := url.Parse(opts.ServerURL); httpPreview && err == nil && u.Scheme == "http" && (u.Port() == "" || u.Port() == "80") {
-		excludeHost = u.Hostname()
+	if u, err := url.Parse(opts.ServerURL); httpPreview && err == nil && u.Scheme == "http" {
+		excludeHost = u.Host
 		logger.Info("HTTP 预览排除管理端 Host", "host", excludeHost)
 	}
 	if httpPreview {
+		ctx, err = collector.WithHTTPPorts(ctx, os.Getenv("NETMONITOR_HTTP_PORTS"))
+		if err != nil {
+			return err
+		}
 		ctx = collector.WithHTTPPreview(ctx, excludeHost, func(event collector.HTTPPreview) error {
 			if event.Kind == "http_response" {
 				responses.Add(1)
@@ -117,7 +121,7 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 		var interfaces interfaceSampler
 		var tcp, udp, udp6 protocolSampler
 		for {
-			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "dns_capture_active": dnsActive.Load(), "limitations": []string{"UDP 含套接字快照和观察到的通信；DNS 支持 UDP 53，HTTP 预览仅 IPv4 80 首请求，HTTPS/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
+			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "dns_capture_active": dnsActive.Load(), "http_ports": os.Getenv("NETMONITOR_HTTP_PORTS"), "limitations": []string{"UDP 含套接字快照和观察到的通信；DNS 支持 UDP 53，HTTP 预览支持明文 HTTP/1.x，HTTPS/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
 			meta["http_preview_active"] = httpPreview && dnsActive.Load()
 			if httpPreview {
 				meta["http_requests_seen"] = requests.Load()
