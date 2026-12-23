@@ -26,6 +26,7 @@ func run() int {
 	hostID := fs.String("host-id", "", "已注册主机标识")
 	tokenFile := fs.String("token-file", "", "该主机令牌文件")
 	spoolDir := fs.String("spool-dir", "data/spool", "持久队列目录")
+	configFile := fs.String("config", "data/agent.json", "Agent 持久化配置文件")
 	allowInsecure := fs.Bool("allow-insecure-http", false, "仅实验环境允许明文 HTTP")
 	network := fs.Bool("watch-network", false, "同时追踪 TCP 状态与入站接收，任一模块失败停止整组")
 	diagnose := fs.Bool("diagnose", false, "输出主机环境诊断 JSON 后退出")
@@ -75,7 +76,7 @@ func run() int {
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		if err := runManaged(ctx, logger, pipeline.Options{ServerURL: *serverURL, HostID: *hostID, TokenFile: *tokenFile, SpoolDir: *spoolDir, AllowInsecure: *allowInsecure}); err != nil {
+		if err := runManaged(ctx, logger, pipeline.Options{ServerURL: *serverURL, HostID: *hostID, TokenFile: *tokenFile, SpoolDir: *spoolDir, ConfigFile: *configFile, AllowInsecure: *allowInsecure}); err != nil {
 			logger.Error("托管采集退出", "error", err)
 			return 1
 		}

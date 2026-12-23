@@ -24,9 +24,9 @@ import (
 var ErrCapacity = errors.New("spool capacity exceeded")
 
 type Options struct {
-	ServerURL, HostID, TokenFile, SpoolDir, Version, Kernel string
-	MaxSpoolBytes                                           int64
-	AllowInsecure                                           bool
+	ServerURL, HostID, TokenFile, SpoolDir, ConfigFile, Version, Kernel string
+	MaxSpoolBytes                                                       int64
+	AllowInsecure                                                       bool
 }
 type Client struct {
 	queuedBytes  int64

@@ -25,6 +25,10 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 		return err
 	}
 	defer client.Close()
+	agentConfig, err := pipeline.LoadAgentConfig(opts.ConfigFile)
+	if err != nil {
+		return err
+	}
 	var dropped atomic.Uint64
 	var udpSnapshot atomic.Pointer[udpSnapshotStatus]
 	var dnsActive atomic.Bool
@@ -37,7 +41,7 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 	}
 	loss := &collector.LossCounters{}
 	ctx = collector.WithLossCounters(ctx, loss)
-	httpPreview := os.Getenv("NETMONITOR_HTTP_PREVIEW") == "1"
+	httpPreview := agentConfig.HTTP.Enabled
 	var requests, responses atomic.Uint64
 	excludeHost := ""
 	if u, err := url.Parse(opts.ServerURL); httpPreview && err == nil && u.Scheme == "http" {
