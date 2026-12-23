@@ -19,6 +19,7 @@ const metadataSchema = `
  CREATE TABLE IF NOT EXISTS upgrades(id TEXT PRIMARY KEY,host_id TEXT NOT NULL,version TEXT NOT NULL,status TEXT NOT NULL,message TEXT NOT NULL,updated_at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS audit(seq BIGSERIAL PRIMARY KEY,at TEXT NOT NULL,action TEXT NOT NULL,object TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS event_identity(seq BIGSERIAL PRIMARY KEY,host_id TEXT NOT NULL,id TEXT NOT NULL,received_at TIMESTAMPTZ NOT NULL,delivered BOOLEAN NOT NULL DEFAULT FALSE,UNIQUE(host_id,id));
+ CREATE TABLE IF NOT EXISTS agent_configs(host_id TEXT PRIMARY KEY,version INTEGER NOT NULL,config TEXT NOT NULL,updated_at TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS event_identity_pending ON event_identity(delivered,seq);`
 
 const clickhouseSchema = `CREATE TABLE IF NOT EXISTS netmonitor_events (
