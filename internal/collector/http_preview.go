@@ -62,6 +62,7 @@ type httpKey struct {
 	iface    int
 }
 type httpHead struct {
+	chunks    *chunkCursor
 	remaining int64
 	reused    bool
 	ack       uint32
@@ -154,6 +155,22 @@ func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
 		delete(h.pending, k)
 		return nil
 	}
+	if v.chunks != nil {
+		rest, done, valid := v.chunks.consume(data)
+		if !valid {
+			delete(h.pending, k)
+			return nil
+		}
+		v.next += uint32(len(data) - len(rest))
+		if !done {
+			return nil
+		}
+		v.chunks = nil
+		data = rest
+		if len(data) == 0 {
+			return nil
+		}
+	}
 	// 只计数跳过固定长度正文，不把正文交给下一次请求的头部解析器。
 	if v.remaining > 0 {
 		n := min(int64(len(data)), v.remaining)
@@ -208,8 +225,23 @@ func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
 	}
 	// 不确定下一条消息边界时停止跟踪，直到新 SYN。
 	remaining := r.ContentLength - int64(buffered-i-4)
-	if flags&1 == 0 && !r.Close && len(r.TransferEncoding) == 0 && remaining >= 0 && r.Header.Get("Upgrade") == "" {
-		h.pending[k] = &httpHead{next: v.next, start: now, remaining: remaining, reused: true}
+	if flags&1 == 0 && !r.Close && r.Header.Get("Upgrade") == "" {
+		next := &httpHead{next: v.next, start: now, reused: true}
+		if len(r.TransferEncoding) == 1 && r.TransferEncoding[0] == "chunked" {
+			next.chunks = &chunkCursor{}
+			rest, done, valid := next.chunks.consume(data[len(data)-(buffered-i-4):])
+			if !valid || len(rest) > 0 {
+				return &req
+			}
+			if done {
+				next.chunks = nil
+			}
+		} else if len(r.TransferEncoding) == 0 && remaining >= 0 {
+			next.remaining = remaining
+		} else {
+			return &req
+		}
+		h.pending[k] = next
 	}
 	return &req
 }

@@ -9,6 +9,33 @@ import (
 	"time"
 )
 
+func TestChunkBoundaries(t *testing.T) {
+	for _, bad := range []string{"zz\r\n", "1\r\nx!", "0\r\ninvalid\r\n", strings.Repeat("a", 8193), "10000000000000000\r\n"} {
+		if _, _, ok := new(chunkCursor).consume([]byte(bad)); ok {
+			t.Fatal("accepted malformed chunk")
+		}
+	}
+	for _, partial := range []string{"4\r\nab", "0\r\n", "1\r\na\r"} {
+		if _, done, ok := new(chunkCursor).consume([]byte(partial)); done || !ok {
+			t.Fatal("partial chunk")
+		}
+	}
+	body := "4000\r\n" + strings.Repeat("x", 16384) + "\r\n2\r\nok\r\n0\r\n\r\nGET"
+	for _, split := range []int{1, 6, 8192, len(body) - 4, len(body)} {
+		c := new(chunkCursor)
+		rest, done, ok := c.consume([]byte(body[:split]))
+		if !ok {
+			t.Fatal(split)
+		}
+		if !done {
+			rest, done, ok = c.consume([]byte(body[split:]))
+		}
+		if !ok || !done || string(rest) != "GET" {
+			t.Fatal(split)
+		}
+	}
+}
+
 func TestHTTPPreview(t *testing.T) {
 	vm, err := bpf.NewVM(httpUDPFilter())
 	if err != nil {
@@ -178,6 +205,32 @@ func TestHTTPResponsePreview(t *testing.T) {
 		t.Fatal("GET response mismatch")
 	}
 	ack = 900
+	chunked := "POST / HTTP/1.1\r\nHost: example.org\r\nTransfer-Encoding: chunked\r\n\r\n"
+	for _, split := range []int{0, 1, 7, 42} {
+		send(false, 1, 2, "")
+		body := "25;x=y\r\n" + get + "\r\n0\r\nX-Test: ok\r\n\r\n"
+		first := send(false, 2, 16, chunked+body[:split])
+		if first == nil {
+			t.Fatal("no chunked POST")
+		}
+		for j := split; j < len(body); j++ {
+			if send(false, 2+uint32(len(chunked)+j), 16, body[j:j+1]) != nil {
+				t.Fatal("body emitted")
+			}
+		}
+		if reply := send(true, 900, 16, empty); reply == nil || reply.RequestID != first.RequestID {
+			t.Fatal("chunked response")
+		}
+		ack += uint32(len(empty))
+		next := send(false, 2+uint32(len(chunked)+len(body)), 16, get)
+		if next == nil || !next.reused || next.Method != "GET" {
+			t.Fatalf("lost GET at split %d", split)
+		}
+		if reply := send(true, ack, 16, full); reply == nil || reply.RequestID != next.RequestID {
+			t.Fatal("wrong GET response")
+		}
+		ack = 900
+	}
 	a = start()
 	send(false, 2+uint32(len(get)), 16, get)
 	if response := send(true, 900, 16, full); response == nil || response.RequestID != a.RequestID {
