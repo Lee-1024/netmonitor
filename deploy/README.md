@@ -35,14 +35,18 @@ sudo ./agent --run --server https://monitor.example.internal --host-id linux-01 
 按 Ctrl+C 停止旧脚本，在仓库根目录执行下列命令。如果原命令在脚本名后带有主机地址，请保留该参数。
 
 ```bash
-sudo env NETMONITOR_HTTP_PREVIEW=1 bash deploy/start.sh
+sudo bash deploy/start.sh
 ```
 
-已登录 root 时可用 `NETMONITOR_HTTP_PREVIEW=1 bash deploy/start.sh`。开关仅对本次启动有效，恢复原命令启动即可关闭。
+首次运行无需准备策略文件。脚本在仓库根目录启动 Agent，自动生成 `data/agent.json`（权限 0600）。systemd 使用新版服务单元指定的 `/var/lib/netmonitor/agent.json`。已有安装需更新服务单元。默认版本 0、HTTP 关闭、解析端口不限、请求和响应各 1024 条、头部 8192 字节、超时 10 秒。
+
+打开「管理 → Agent 配置」，选择已上报心跳的主机，开启 HTTP 明文解析，保存并下发。Agent 启动时及每 30 秒通过令牌读取自身配置，校验并原子写入文件，切换抓包过滤器并清空在途 HTTP 解析状态。约两个心跳周期后刷新数据，核对服务端版本和在线主机的心跳版本。版本冲突时先重新加载。变更的操作者、时间、主机及配置写入 audit 表。
+
+服务端无配置、拉取失败、下发无效或版本更旧时沿用本地配置。同版本内容不同时以服务端为准。配置文件损坏或不可读时启动报错，旧版全零占位配置会自动恢复默认值。配置目录须可写，不要与上传队列目录混用。
 
 等待 Agent 启动后，在同机另一个终端执行 `curl -4 --http1.1 --noproxy '*' http://example.com/`。在「事件列表」选择「HTTP 首请求」，检索 `example.com`，预期看到 GET 和 Host。默认识别所有端口的明文 HTTP/1.x。排除与明文管理端 Host 和端口一致的请求。
 
-可选白名单示例为 `NETMONITOR_HTTP_PREVIEW=1 NETMONITOR_HTTP_PORTS=80,8080,3000 bash deploy/start.sh`。端口为 1–65535，逗号分隔，留空表示全部。白名单在用户态限制跟踪范围，抓包套接字仍接收所有端口的 TCP 流量。
+解析端口示例为 `80,8080,3000`。端口为 1–65535，逗号分隔，留空表示全部。白名单在用户态限制跟踪范围，抓包套接字仍接收所有端口的 TCP 流量。
 
 同时设置 `NETMONITOR_POSTGRES_DSN` 和 `NETMONITOR_CLICKHOUSE_DSN` 后，通过原启动脚本启动双库模式。DSN 示例为 `postgres://user:password@pg:5432/netmonitor?sslmode=require` 和 `clickhouse://user:password@ch:9000/netmonitor`。请通过私有环境配置注入真实密码。数据库需预先创建，账号需有建表及对应读写权限。
 
