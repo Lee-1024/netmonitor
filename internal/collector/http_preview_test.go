@@ -102,6 +102,35 @@ func TestHTTPPreview(t *testing.T) {
 	}
 }
 
+func TestCaptureFilter(t *testing.T) {
+	vm, err := bpf.NewVM(captureFilter(httpPorts{80: true, 8081: true}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, off := range []int{20, 24, 40} {
+		b := make([]byte, off+20)
+		proto := 9
+		b[0] = 64 + byte(off/4)
+		if off == 40 {
+			b[0] = 96
+			proto = 6
+		}
+		for _, tc := range []struct {
+			p        byte
+			src, dst uint16
+			pass     bool
+		}{{6, 30001, 80, true}, {6, 8081, 30001, true}, {6, 30001, 8081, true}, {6, 30001, 8080, false}, {6, 8033, 30001, false}, {17, 5000, 53, true}, {1, 80, 80, false}} {
+			b[proto] = tc.p
+			binary.BigEndian.PutUint16(b[off:], tc.src)
+			binary.BigEndian.PutUint16(b[off+2:], tc.dst)
+			n, err := vm.Run(b)
+			if err != nil || (n > 0) != tc.pass {
+				t.Fatal(off, tc, n, err)
+			}
+		}
+	}
+}
+
 func TestCustomHTTPPorts(t *testing.T) {
 	for _, bad := range []string{"0", "65536", "80,,8080", "foo"} {
 		if _, err := WithHTTPPorts(t.Context(), bad); err == nil {

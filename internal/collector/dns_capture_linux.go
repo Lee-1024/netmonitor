@@ -27,7 +27,7 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 	enabled := emitHTTP != nil
 	apply := func(cfg *pipeline.AgentConfig) error {
 		program := udpFilter
-		next := httpTracker{}
+		next := httpTracker{policy: policy}
 		active := emitHTTP != nil && (cfg == nil || cfg.HTTP.Enabled)
 		if active {
 			next.ports, _ = ctx.Value(httpPortsKey{}).(httpPorts)
@@ -39,7 +39,7 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 					next.ports[port] = true
 				}
 			}
-			program = httpUDPFilter()
+			program = captureFilter(next.ports)
 		}
 		code, err := bpf.Assemble(program)
 		if err != nil {

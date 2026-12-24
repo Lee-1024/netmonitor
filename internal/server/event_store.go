@@ -90,9 +90,19 @@ func (p *Platform) queryEvents(ctx context.Context, bounds [2]time.Time, filters
 			field := "CASE WHEN kind = 'udp_flow' THEN CASE json_type(payload, '$.outgoing') WHEN 'true' THEN json_extract(payload, '$." + outbound + "') WHEN 'false' THEN json_extract(payload, '$." + inbound + "') END ELSE json_extract(payload, '$." + side + "') END"
 			if p.analytics != nil {
 				field = "CASE WHEN kind = 'udp_flow' THEN CASE JSONExtractRaw(payload, 'outgoing') WHEN 'true' THEN JSONExtractString(payload, '" + outbound + "') WHEN 'false' THEN JSONExtractString(payload, '" + inbound + "') ELSE '' END ELSE JSONExtractString(payload, '" + side + "') END"
+				switch filters["kind"] {
+				case "connection_summary", "tcp_state", "tcp_snapshot", "udp_snapshot":
+					field = "JSONExtractString(payload, '" + side + "')"
+				case "http_request", "http_response", "dns_packet":
+					field = "JSONExtractString(payload, '" + outbound + "')"
+				}
 				query += " AND endsWith(" + field + ", ?)"
 				args = append(args, suffix)
 			} else {
+				switch filters["kind"] {
+				case "http_request", "http_response", "dns_packet":
+					field = "json_extract(payload, '$." + outbound + "')"
+				}
 				query += " AND substr(" + field + ", ?) = ?"
 				args = append(args, -len(suffix), suffix)
 			}

@@ -46,7 +46,7 @@ sudo bash deploy/start.sh
 
 等待 Agent 启动后，在同机另一个终端执行 `curl -4 --http1.1 --noproxy '*' http://example.com/`。在「事件列表」选择「HTTP 首请求」，检索 `example.com`，预期看到 GET 和 Host。默认识别所有端口的明文 HTTP/1.x。排除与明文管理端 Host 和端口一致的请求。
 
-解析端口示例为 `80,8080,3000`。端口为 1–65535，逗号分隔，留空表示全部。白名单在用户态限制跟踪范围，抓包套接字仍接收所有端口的 TCP 流量。
+解析端口示例为 `80,8080,3000`。端口为 1–65535，逗号分隔，留空表示全部。1–128 个端口时内核只放行源或目的端口命中的 TCP 包及所有 UDP 包。更长名单由用户态过滤。主机 JSON 的 http_syn_seen 和 http_tracked_payload_packets 分别记录命中端口的初始 SYN 数和跟踪到的请求方向数据包数。udp_capture_socket_drops 为共享套接字累计丢包，包含 HTTP 预览流量。
 
 同时设置 `NETMONITOR_POSTGRES_DSN` 和 `NETMONITOR_CLICKHOUSE_DSN` 后，通过原启动脚本启动双库模式。DSN 示例为 `postgres://user:password@pg:5432/netmonitor?sslmode=require` 和 `clickhouse://user:password@ch:9000/netmonitor`。请通过私有环境配置注入真实密码。数据库需预先创建，账号需有建表及对应读写权限。
 

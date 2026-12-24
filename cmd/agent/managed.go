@@ -151,6 +151,8 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 			meta["http_preview_active"] = httpPreview && dnsActive.Load()
 			if httpPreview {
 				meta["http_requests_seen"] = requests.Load()
+				meta["http_syn_seen"] = policy.SYN.Load()
+				meta["http_tracked_payload_packets"] = policy.Payload.Load()
 				meta["http_responses_seen"] = responses.Load()
 			}
 			queue := client.QueueStats()

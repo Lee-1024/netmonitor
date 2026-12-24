@@ -87,6 +87,35 @@ func httpUDPFilter() []bpf.Instruction {
 	}
 }
 
+// 短名单直接在套接字过滤，保留双向 TCP 和全部 UDP。长名单沿用用户态过滤。
+func captureFilter(ports httpPorts) []bpf.Instruction {
+	if len(ports) == 0 || len(ports) > 128 {
+		return httpUDPFilter()
+	}
+	accept := bpf.RetConstant{Val: 65575}
+	reject := bpf.RetConstant{Val: 0}
+	program := []bpf.Instruction{
+		bpf.LoadAbsolute{Off: 0, Size: 1},
+		bpf.ALUOpConstant{Op: bpf.ALUOpAnd, Val: 0xf0},
+		bpf.JumpIf{Cond: bpf.JumpEqual, Val: 0x40, SkipTrue: 4},
+		bpf.JumpIf{Cond: bpf.JumpEqual, Val: 0x60, SkipFalse: 8},
+		bpf.LoadConstant{Dst: bpf.RegX, Val: 40},
+		bpf.LoadAbsolute{Off: 6, Size: 1},
+		bpf.Jump{Skip: 2},
+		bpf.LoadMemShift{Off: 0},
+		bpf.LoadAbsolute{Off: 9, Size: 1},
+		bpf.JumpIf{Cond: bpf.JumpEqual, Val: 17, SkipFalse: 1}, accept,
+		bpf.JumpIf{Cond: bpf.JumpEqual, Val: 6, SkipTrue: 1}, reject,
+	}
+	for _, off := range []uint32{0, 2} {
+		program = append(program, bpf.LoadIndirect{Off: off, Size: 2})
+		for port := range ports {
+			program = append(program, bpf.JumpIf{Cond: bpf.JumpEqual, Val: uint32(port), SkipFalse: 1}, accept)
+		}
+	}
+	return append(program, reject)
+}
+
 type httpKey struct {
 	src, dst netip.AddrPort
 	iface    int
@@ -102,6 +131,7 @@ type httpHead struct {
 }
 type policyKey struct{}
 type HTTPPolicy struct {
+	SYN, Payload    atomic.Uint64
 	Failed          atomic.Bool
 	Desired, Active atomic.Pointer[pipeline.AgentConfig]
 }
@@ -129,6 +159,7 @@ func (h *httpTracker) headerLimit() int {
 }
 
 type httpTracker struct {
+	policy      *HTTPPolicy
 	limits      pipeline.HTTPConfig
 	ports       httpPorts
 	excludeHost string
@@ -203,6 +234,9 @@ func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
 		return nil
 	}
 	if flags&2 != 0 {
+		if flags&16 == 0 && h.policy != nil {
+			h.policy.SYN.Add(1)
+		}
 		delete(h.pending, k)
 		if flags&16 != 0 || len(h.pending) >= h.capacity() {
 			return nil
@@ -221,6 +255,9 @@ func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
 		defer delete(h.pending, k)
 	}
 	data := t[size:]
+	if len(data) > 0 && h.policy != nil {
+		h.policy.Payload.Add(1)
+	}
 	if len(data) == 0 {
 		return nil
 	}
