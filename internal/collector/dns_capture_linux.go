@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"netmonitor/internal/pipeline"
 	"time"
 
 	"golang.org/x/net/bpf"
@@ -21,23 +22,49 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 	}
 	defer unix.Close(fd)
 	emitHTTP, _ := ctx.Value(httpSinkKey{}).(func(HTTPPreview) error)
-	program := udpFilter
+	policy, _ := ctx.Value(policyKey{}).(*HTTPPolicy)
 	var tracker httpTracker
-	if emitHTTP != nil {
-		tracker.ports, _ = ctx.Value(httpPortsKey{}).(httpPorts)
-		tracker.excludeHost, _ = ctx.Value(excludedHTTPHostKey{}).(string)
-		program = httpUDPFilter()
+	enabled := emitHTTP != nil
+	apply := func(cfg *pipeline.AgentConfig) error {
+		program := udpFilter
+		next := httpTracker{}
+		active := emitHTTP != nil && (cfg == nil || cfg.HTTP.Enabled)
+		if active {
+			next.ports, _ = ctx.Value(httpPortsKey{}).(httpPorts)
+			next.excludeHost, _ = ctx.Value(excludedHTTPHostKey{}).(string)
+			if cfg != nil {
+				next.limits = cfg.HTTP
+				next.ports = httpPorts{}
+				for _, port := range cfg.HTTP.ParsePorts {
+					next.ports[port] = true
+				}
+			}
+			program = httpUDPFilter()
+		}
+		code, err := bpf.Assemble(program)
+		if err != nil {
+			return err
+		}
+		filter := make([]unix.SockFilter, len(code))
+		for i, ins := range code {
+			filter[i] = unix.SockFilter{Code: ins.Op, Jt: ins.Jt, Jf: ins.Jf, K: ins.K}
+		}
+		if err = unix.SetsockoptSockFprog(fd, unix.SOL_SOCKET, unix.SO_ATTACH_FILTER, &unix.SockFprog{Len: uint16(len(filter)), Filter: &filter[0]}); err != nil {
+			return fmt.Errorf("设置 DNS 过滤器: %w", err)
+		}
+		tracker = next
+		enabled = active
+		if policy != nil {
+			policy.Active.Store(cfg)
+		}
+		return nil
 	}
-	code, err := bpf.Assemble(program)
-	if err != nil {
+	var initial *pipeline.AgentConfig
+	if policy != nil {
+		initial = policy.Desired.Load()
+	}
+	if err := apply(initial); err != nil {
 		return err
-	}
-	filter := make([]unix.SockFilter, len(code))
-	for i, ins := range code {
-		filter[i] = unix.SockFilter{Code: ins.Op, Jt: ins.Jt, Jf: ins.Jf, K: ins.K}
-	}
-	if err = unix.SetsockoptSockFprog(fd, unix.SOL_SOCKET, unix.SO_ATTACH_FILTER, &unix.SockFprog{Len: uint16(len(filter)), Filter: &filter[0]}); err != nil {
-		return fmt.Errorf("设置 DNS 过滤器: %w", err)
 	}
 	var protocolBytes [2]byte
 	binary.BigEndian.PutUint16(protocolBytes[:], unix.ETH_P_ALL)
@@ -71,6 +98,15 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 	for ctx.Err() == nil {
 		if now := time.Now(); !now.Before(nextFlush) {
 			readDrops()
+			if policy != nil {
+				if cfg := policy.Desired.Load(); cfg != policy.Active.Load() {
+					if err := apply(cfg); err != nil {
+						policy.Failed.Store(true)
+					} else {
+						policy.Failed.Store(false)
+					}
+				}
+			}
 			tracker.expire(now)
 			if err := flows.flushExpired(now, emitFlow); err != nil {
 				return err
@@ -98,7 +134,7 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 		if !ok || (link.Hatype == unix.ARPHRD_LOOPBACK && link.Pkttype == unix.PACKET_OUTGOING) {
 			continue
 		}
-		if emitHTTP != nil && n >= 40 && ((buffer[0]>>4 == 4 && buffer[9] == 6) || (buffer[0]>>4 == 6 && buffer[6] == 6)) {
+		if enabled && n >= 40 && ((buffer[0]>>4 == 4 && buffer[9] == 6) || (buffer[0]>>4 == 6 && buffer[6] == 6)) {
 			now := time.Now()
 			received := packetTime(control[:oobn], now)
 			// 将内核报文时间映射到本地单调时钟，避免把队列落盘等待计入响应耗时。

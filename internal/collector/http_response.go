@@ -22,7 +22,7 @@ func (h *httpTracker) response(k httpKey, seq uint32, flags byte, data []byte, n
 		return nil
 	}
 	elapsed := now.Sub(v.start)
-	if flags&6 != 0 || elapsed < 0 || elapsed >= 10*time.Second {
+	if flags&6 != 0 || elapsed < 0 || elapsed >= h.timeout() {
 		delete(h.responses, k)
 		return nil
 	}
@@ -40,7 +40,7 @@ func (h *httpTracker) response(k httpKey, seq uint32, flags byte, data []byte, n
 		delete(h.responses, k)
 		return nil
 	}
-	const limit = 8192
+	limit := h.headerLimit()
 	v.next += uint32(len(data))
 	v.data = append(v.data, data[:min(len(data), limit-len(v.data))]...)
 	for {

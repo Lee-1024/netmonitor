@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -11,9 +10,8 @@ import (
 	"netmonitor/internal/collector"
 	"netmonitor/internal/pipeline"
 	"os"
+	"reflect"
 	"runtime"
-	"strconv"
-	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -32,14 +30,8 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 	if err != nil {
 		return err
 	}
-	if remote, fetchErr := client.FetchAgentConfig(parent); fetchErr == nil && remote.Version >= agentConfig.Version {
-		agentConfig = remote
-		if data, e := json.MarshalIndent(remote, "", "  "); e == nil {
-			_ = os.WriteFile(opts.ConfigFile, data, 0600)
-		}
-	} else if fetchErr != nil {
-		logger.Warn("读取远端 Agent 配置失败，继续使用本地配置", "error", fetchErr)
-	}
+	var policy collector.HTTPPolicy
+	policy.Desired.Store(&agentConfig)
 	var dropped atomic.Uint64
 	var udpSnapshot atomic.Pointer[udpSnapshotStatus]
 	var dnsActive atomic.Bool
@@ -52,22 +44,14 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 	}
 	loss := &collector.LossCounters{}
 	ctx = collector.WithLossCounters(ctx, loss)
-	httpPreview := agentConfig.HTTP.Enabled
-	ports := make([]string, 0, len(agentConfig.HTTP.ParsePorts))
-	for _, p := range agentConfig.HTTP.ParsePorts {
-		ports = append(ports, strconv.Itoa(int(p)))
-	}
+	ctx = collector.WithPolicy(ctx, &policy)
 	var requests, responses atomic.Uint64
 	excludeHost := ""
-	if u, err := url.Parse(opts.ServerURL); httpPreview && err == nil && u.Scheme == "http" {
+	if u, err := url.Parse(opts.ServerURL); err == nil && u.Scheme == "http" {
 		excludeHost = u.Host
 		logger.Info("HTTP 预览排除管理端 Host", "host", excludeHost)
 	}
-	if httpPreview {
-		ctx, err = collector.WithHTTPPorts(ctx, strings.Join(ports, ","))
-		if err != nil {
-			return err
-		}
+	{
 		ctx = collector.WithHTTPPreview(ctx, excludeHost, func(event collector.HTTPPreview) error {
 			if event.Kind == "http_response" {
 				responses.Add(1)
@@ -91,7 +75,7 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 		}
 		err := collector.WatchDNS(ctx, func() {
 			dnsActive.Store(true)
-			logger.Info("UDP DNS 采集已启动", "http_preview_active", httpPreview)
+			logger.Info("UDP DNS 采集已启动", "http_preview_active", policy.Active.Load().HTTP.Enabled)
 		}, func(event collector.DNSPacket) error {
 			dnsCache.Observe(event)
 			err := client.Emit(event)
@@ -140,7 +124,30 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 		var interfaces interfaceSampler
 		var tcp, udp, udp6 protocolSampler
 		for {
-			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "dns_capture_active": dnsActive.Load(), "http_preview_active": httpPreview, "http_ports": ports, "limitations": []string{"UDP 含套接字快照和观察到的通信；DNS 支持 UDP 53，HTTP 预览支持明文 HTTP/1.x，HTTPS/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
+			poll, stop := context.WithTimeout(ctx, 5*time.Second)
+			remote, fetchErr := client.FetchAgentConfig(poll)
+			stop()
+			current := policy.Desired.Load()
+			if fetchErr != nil {
+				logger.Warn("拉取配置失败，保留当前配置", "error", fetchErr)
+			} else if remote.Version > 0 && remote.Version >= current.Version && !reflect.DeepEqual(remote, *current) {
+				if err := pipeline.SaveAgentConfig(opts.ConfigFile, remote); err != nil {
+					logger.Error("配置保存失败，保留当前配置", "error", err)
+				} else {
+					policy.Desired.Store(&remote)
+				}
+			}
+			if policy.Failed.Load() {
+				logger.Warn("HTTP 过滤器更新失败，保留上一配置并重试")
+			}
+			active := policy.Active.Load()
+			httpPreview := active != nil && active.HTTP.Enabled
+			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "dns_capture_active": dnsActive.Load(), "http_preview_active": httpPreview, "limitations": []string{"UDP 含套接字快照和观察到的通信；DNS 支持 UDP 53，HTTP 预览支持明文 HTTP/1.x，HTTPS/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
+			if active != nil && dnsActive.Load() {
+				meta["config_version"] = active.Version
+				meta["http_ports"] = active.HTTP.ParsePorts
+				meta["http_config"] = active.HTTP
+			}
 			meta["http_preview_active"] = httpPreview && dnsActive.Load()
 			if httpPreview {
 				meta["http_requests_seen"] = requests.Load()

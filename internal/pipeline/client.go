@@ -42,7 +42,7 @@ type Client struct {
 
 func (c *Client) FetchAgentConfig(ctx context.Context) (AgentConfig, error) {
 	var cfg AgentConfig
-	req, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(c.opts.ServerURL, "/")+"/api/v1/agent-config", nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(c.opts.ServerURL, "/")+"/api/v1/agent/config", nil)
 	if err != nil {
 		return cfg, err
 	}
@@ -55,8 +55,15 @@ func (c *Client) FetchAgentConfig(ctx context.Context) (AgentConfig, error) {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return cfg, fmt.Errorf("server HTTP %d", resp.StatusCode)
 	}
-	if err = json.NewDecoder(io.LimitReader(resp.Body, 65536)).Decode(&cfg); err != nil {
+	if resp.StatusCode == 204 {
+		return cfg, nil
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 65537))
+	if err != nil {
 		return cfg, err
+	}
+	if len(data) > 65536 || json.Unmarshal(data, &cfg) != nil || cfg.Version < 1 || cfg.Validate() != nil {
+		return cfg, fmt.Errorf("无效的远端配置")
 	}
 	return cfg, nil
 }

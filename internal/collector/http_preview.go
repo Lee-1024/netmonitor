@@ -12,8 +12,10 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"netmonitor/internal/pipeline"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -98,7 +100,36 @@ type httpHead struct {
 	start     time.Time
 	data      []byte
 }
+type policyKey struct{}
+type HTTPPolicy struct {
+	Failed          atomic.Bool
+	Desired, Active atomic.Pointer[pipeline.AgentConfig]
+}
+
+func WithPolicy(ctx context.Context, p *HTTPPolicy) context.Context {
+	return context.WithValue(ctx, policyKey{}, p)
+}
+func (h *httpTracker) timeout() time.Duration {
+	if h.limits.TimeoutSeconds == 0 {
+		return 10 * time.Second
+	}
+	return time.Duration(h.limits.TimeoutSeconds) * time.Second
+}
+func (h *httpTracker) capacity() int {
+	if h.limits.MaxConnections == 0 {
+		return 1024
+	}
+	return h.limits.MaxConnections
+}
+func (h *httpTracker) headerLimit() int {
+	if h.limits.MaxHeaderBytes == 0 {
+		return 8192
+	}
+	return h.limits.MaxHeaderBytes
+}
+
 type httpTracker struct {
+	limits      pipeline.HTTPConfig
 	ports       httpPorts
 	excludeHost string
 	responses   map[httpKey]*responseHead
@@ -112,12 +143,12 @@ func (h *httpTracker) expire(now time.Time) {
 	}
 	h.sweep = now.Add(time.Second)
 	for k, v := range h.responses {
-		if now.Sub(v.start) >= 10*time.Second {
+		if now.Sub(v.start) >= h.timeout() {
 			delete(h.responses, k)
 		}
 	}
 	for k, v := range h.pending {
-		if now.Sub(v.start) >= 10*time.Second {
+		if now.Sub(v.start) >= h.timeout() {
 			delete(h.pending, k)
 		}
 	}
@@ -173,7 +204,7 @@ func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
 	}
 	if flags&2 != 0 {
 		delete(h.pending, k)
-		if flags&16 != 0 || len(h.pending) >= 1024 {
+		if flags&16 != 0 || len(h.pending) >= h.capacity() {
 			return nil
 		}
 		if h.pending == nil {
@@ -193,7 +224,7 @@ func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
 	if len(data) == 0 {
 		return nil
 	}
-	if now.Sub(v.start) >= 10*time.Second {
+	if now.Sub(v.start) >= h.timeout() {
 		delete(h.pending, k)
 		return nil
 	}
@@ -234,7 +265,7 @@ func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
 	if len(v.data) == 0 {
 		v.ack = binary.BigEndian.Uint32(t[8:])
 	}
-	const limit = 8192
+	limit := h.headerLimit()
 	buffered := len(v.data) + len(data)
 	v.next += uint32(len(data))
 	v.data = append(v.data, data[:min(len(data), limit-len(v.data))]...)
@@ -281,7 +312,7 @@ func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
 	if h.responses[k] != nil {
 		return &req
 	}
-	if flags&16 != 0 && len(h.responses) < 1024 {
+	if flags&16 != 0 && len(h.responses) < h.capacity() {
 		if h.responses == nil {
 			h.responses = make(map[httpKey]*responseHead)
 		}

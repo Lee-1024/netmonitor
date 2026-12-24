@@ -85,6 +85,7 @@ func OpenPlatform(opts PlatformOptions, logger *slog.Logger) (*Platform, error) 
  CREATE INDEX IF NOT EXISTS events_host ON events(host_id,seq);
  CREATE TABLE IF NOT EXISTS receipts(host_id TEXT NOT NULL,id TEXT NOT NULL,seen_at TEXT NOT NULL,PRIMARY KEY(host_id,id));
  CREATE INDEX IF NOT EXISTS receipts_time ON receipts(seen_at);
+ CREATE TABLE IF NOT EXISTS agent_configs(host_id TEXT PRIMARY KEY,version INTEGER NOT NULL,config TEXT NOT NULL,updated_at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS hosts(host_id TEXT PRIMARY KEY,last_seen TEXT NOT NULL,metadata TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS releases(version TEXT PRIMARY KEY,manifest TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS upgrades(id TEXT PRIMARY KEY,host_id TEXT NOT NULL,version TEXT NOT NULL,status TEXT NOT NULL,message TEXT NOT NULL,updated_at TEXT NOT NULL);
@@ -188,6 +189,7 @@ func (p *Platform) Handler() http.Handler {
 	api.HandleFunc("GET /api/v1/events", p.events)
 	api.HandleFunc("GET /api/v1/connection-trends", p.connectionTrends)
 	api.HandleFunc("GET /api/v1/hosts", p.hosts)
+	api.HandleFunc("GET /api/v1/agent/config", p.agentConfig)
 	api.HandleFunc("GET /api/v1/agent-config", p.agentConfig)
 	api.HandleFunc("PUT /api/v1/agent-config", p.agentConfig)
 	api.HandleFunc("GET /api/v1/stats", p.stats)

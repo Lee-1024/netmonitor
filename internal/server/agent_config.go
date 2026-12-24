@@ -1,67 +1,93 @@
 package server
 
 import (
+	"database/sql"
 	"encoding/json"
-	"fmt"
 	"net/http"
+	"netmonitor/internal/pipeline"
 	"time"
 )
 
-type agentConfigRequest struct {
-	Version int `json:"version"`
-	HTTP    struct {
-		Enabled        bool     `json:"enabled"`
-		ParsePorts     []uint16 `json:"parse_ports"`
-		MaxConnections int      `json:"max_connections"`
-		MaxHeaderBytes int      `json:"max_header_bytes"`
-		TimeoutSeconds int      `json:"timeout_seconds"`
-	} `json:"http"`
-}
-
 func (p *Platform) agentConfig(w http.ResponseWriter, r *http.Request) {
-	host, admin := p.authorized(r)
+	agent := r.URL.Path == "/api/v1/agent/config"
+	host := r.URL.Query().Get("host_id")
+	if agent {
+		host, _ = p.authorized(r)
+	}
+	if host == "" || p.opts.AgentTokens[host] == "" {
+		writeJSON(w, 400, map[string]string{"error": "请选择已注册主机"})
+		return
+	}
+	ctx := r.Context()
+	var cfg pipeline.AgentConfig
 	if r.Method == "GET" {
-		if admin {
-			host = r.URL.Query().Get("host_id")
-			if host == "" {
-				writeJSON(w, 400, map[string]string{"error": "管理员读取配置必须指定 host_id"})
+		var raw string
+		err := p.db.QueryRowContext(ctx, p.bind("SELECT config FROM agent_configs WHERE host_id=?"), host).Scan(&raw)
+		if err == sql.ErrNoRows {
+			if agent {
+				w.WriteHeader(204)
 				return
 			}
-		}
-		var version int
-		var raw string
-		if p.db.QueryRowContext(r.Context(), p.bind("SELECT version,config FROM agent_configs WHERE host_id=?"), host).Scan(&version, &raw) != nil {
-			writeJSON(w, 200, agentConfigRequest{Version: 1})
+			cfg = pipeline.DefaultConfig()
+		} else if err != nil {
+			p.failure(w, err)
 			return
-		}
-		var cfg agentConfigRequest
-		if json.Unmarshal([]byte(raw), &cfg) != nil {
-			writeJSON(w, 500, map[string]string{"error": "Agent 配置损坏"})
+		} else if json.Unmarshal([]byte(raw), &cfg) != nil || cfg.Validate() != nil {
+			writeJSON(w, 500, map[string]string{"error": "配置损坏"})
 			return
 		}
 		writeJSON(w, 200, cfg)
 		return
 	}
-	if !admin {
-		writeJSON(w, 403, map[string]string{"error": "只有管理员可以修改 Agent 配置"})
+	if readJSON(w, r, &cfg) != nil || cfg.Validate() != nil || cfg.HTTP.ParsePorts == nil || cfg.Version >= 2147483646 {
+		writeJSON(w, 400, map[string]string{"error": "配置无效，请检查端口、连接数与头部大小"})
 		return
 	}
-	var cfg agentConfigRequest
-	if readJSON(w, r, &cfg) != nil || cfg.Version <= 0 || cfg.HTTP.MaxConnections <= 0 || cfg.HTTP.MaxHeaderBytes <= 0 || cfg.HTTP.TimeoutSeconds <= 0 {
-		writeJSON(w, 400, map[string]string{"error": "Agent 配置无效"})
-		return
+	actor := "admin_token"
+	if p.opts.Accounts {
+		actor = p.sessionUser(r)
+		if actor == "" {
+			w.WriteHeader(401)
+			return
+		}
 	}
+	cfg.Version++
 	raw, _ := json.Marshal(cfg)
-	var current int
-	_ = p.db.QueryRowContext(r.Context(), p.bind("SELECT version FROM agent_configs WHERE host_id=?"), host).Scan(&current)
-	if current > 0 && cfg.Version <= current {
-		writeJSON(w, 409, map[string]string{"error": fmt.Sprintf("配置版本冲突，当前版本为 %d", current)})
-		return
-	}
-	if _, err := p.db.ExecContext(r.Context(), p.bind("INSERT INTO agent_configs(host_id,version,config,updated_at) VALUES(?,?,?,?) ON CONFLICT(host_id) DO UPDATE SET version=excluded.version,config=excluded.config,updated_at=excluded.updated_at"), host, cfg.Version, string(raw), time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+	at := time.Now().UTC().Format(time.RFC3339Nano)
+	tx, err := p.db.BeginTx(ctx, nil)
+	if err != nil {
 		p.failure(w, err)
 		return
 	}
-	_, _ = p.db.ExecContext(r.Context(), p.bind("INSERT INTO audit(at,action,object) VALUES(?,?,?)"), time.Now().UTC().Format(time.RFC3339Nano), "agent_config_update", host)
+	defer tx.Rollback()
+	query := "UPDATE agent_configs SET version=?,config=?,updated_at=? WHERE host_id=? AND version=?"
+	args := []any{cfg.Version, string(raw), at, host, cfg.Version - 1}
+	if cfg.Version == 1 {
+		query = "INSERT INTO agent_configs(version,config,updated_at,host_id) VALUES(?,?,?,?) ON CONFLICT(host_id) DO NOTHING"
+		args = args[:4]
+	}
+	res, err := tx.ExecContext(ctx, p.bind(query), args...)
+	if err != nil {
+		p.failure(w, err)
+		return
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		p.failure(w, err)
+		return
+	}
+	if n != 1 {
+		writeJSON(w, 409, map[string]string{"error": "版本冲突，请重新加载配置"})
+		return
+	}
+	audit, _ := json.Marshal(map[string]any{"host_id": host, "actor": actor, "config": cfg})
+	if _, err = tx.ExecContext(ctx, p.bind("INSERT INTO audit(at,action,object) VALUES(?,?,?)"), at, "agent_config_update", string(audit)); err != nil {
+		p.failure(w, err)
+		return
+	}
+	if err = tx.Commit(); err != nil {
+		p.failure(w, err)
+		return
+	}
 	writeJSON(w, 200, cfg)
 }
