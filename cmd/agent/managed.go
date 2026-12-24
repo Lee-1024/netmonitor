@@ -31,6 +31,14 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 	if err != nil {
 		return err
 	}
+	if remote, fetchErr := client.FetchAgentConfig(parent); fetchErr == nil && remote.Version >= agentConfig.Version {
+		agentConfig = remote
+		if data, e := json.MarshalIndent(remote, "", "  "); e == nil {
+			_ = os.WriteFile(opts.ConfigFile, data, 0600)
+		}
+	} else if fetchErr != nil {
+		logger.Warn("读取远端 Agent 配置失败，继续使用本地配置", "error", fetchErr)
+	}
 	var dropped atomic.Uint64
 	var udpSnapshot atomic.Pointer[udpSnapshotStatus]
 	var dnsActive atomic.Bool

@@ -40,6 +40,27 @@ type Client struct {
 	unlock       func() error
 }
 
+func (c *Client) FetchAgentConfig(ctx context.Context) (AgentConfig, error) {
+	var cfg AgentConfig
+	req, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(c.opts.ServerURL, "/")+"/api/v1/agent-config", nil)
+	if err != nil {
+		return cfg, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return cfg, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return cfg, fmt.Errorf("server HTTP %d", resp.StatusCode)
+	}
+	if err = json.NewDecoder(io.LimitReader(resp.Body, 65536)).Decode(&cfg); err != nil {
+		return cfg, err
+	}
+	return cfg, nil
+}
+
 func New(o Options, l *slog.Logger) (*Client, error) {
 	u, e := url.Parse(o.ServerURL)
 	if e != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "https" && !(o.AllowInsecure && u.Scheme == "http")) {
