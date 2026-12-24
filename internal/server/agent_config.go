@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"time"
 )
@@ -20,6 +21,13 @@ type agentConfigRequest struct {
 func (p *Platform) agentConfig(w http.ResponseWriter, r *http.Request) {
 	host, admin := p.authorized(r)
 	if r.Method == "GET" {
+		if admin {
+			host = r.URL.Query().Get("host_id")
+			if host == "" {
+				writeJSON(w, 400, map[string]string{"error": "管理员读取配置必须指定 host_id"})
+				return
+			}
+		}
 		var version int
 		var raw string
 		if p.db.QueryRowContext(r.Context(), p.bind("SELECT version,config FROM agent_configs WHERE host_id=?"), host).Scan(&version, &raw) != nil {
@@ -44,9 +52,16 @@ func (p *Platform) agentConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	raw, _ := json.Marshal(cfg)
+	var current int
+	_ = p.db.QueryRowContext(r.Context(), p.bind("SELECT version FROM agent_configs WHERE host_id=?"), host).Scan(&current)
+	if current > 0 && cfg.Version <= current {
+		writeJSON(w, 409, map[string]string{"error": fmt.Sprintf("配置版本冲突，当前版本为 %d", current)})
+		return
+	}
 	if _, err := p.db.ExecContext(r.Context(), p.bind("INSERT INTO agent_configs(host_id,version,config,updated_at) VALUES(?,?,?,?) ON CONFLICT(host_id) DO UPDATE SET version=excluded.version,config=excluded.config,updated_at=excluded.updated_at"), host, cfg.Version, string(raw), time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 		p.failure(w, err)
 		return
 	}
+	_, _ = p.db.ExecContext(r.Context(), p.bind("INSERT INTO audit(at,action,object) VALUES(?,?,?)"), time.Now().UTC().Format(time.RFC3339Nano), "agent_config_update", host)
 	writeJSON(w, 200, cfg)
 }
