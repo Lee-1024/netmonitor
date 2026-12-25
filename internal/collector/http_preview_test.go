@@ -353,6 +353,12 @@ func TestHTTPResponsePreview(t *testing.T) {
 	if send(true, 900, 16, full) != nil {
 		t.Fatal("reuse")
 	}
+	h.policy = &HTTPPolicy{}
+	send(false, 1, 2, "")
+	send(false, 2, 16, "GET / HTTP/1.1\r\nHost: "+strings.Repeat("a", 8192))
+	if h.policy.RequestHeaderLimitHits.Load() != 1 || len(h.pending) != 0 {
+		t.Fatal("request header limit")
+	}
 	start()
 	if send(true, 900, 17, "HTTP/1.1 200 OK\r\n") != nil || len(h.responses) != 0 {
 		t.Fatal("truncated FIN")
@@ -365,5 +371,8 @@ func TestHTTPResponsePreview(t *testing.T) {
 	zero := send(true, 900, 16, full)
 	if zero == nil || zero.HeaderDurationNS == nil || *zero.HeaderDurationNS != 0 || zero.Status != 200 {
 		t.Fatal("zero duration", zero)
+	}
+	if h.policy.ResponseHeaderLimitHits.Load() != 1 || h.policy.RequestHeaderLimitHits.Load() != 1 {
+		t.Fatal("only oversized headers should count")
 	}
 }

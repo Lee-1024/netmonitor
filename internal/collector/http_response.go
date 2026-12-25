@@ -47,6 +47,9 @@ func (h *httpTracker) response(k httpKey, seq uint32, flags byte, data []byte, n
 		i := bytes.Index(v.data[v.offset:], []byte("\r\n\r\n"))
 		if i < 0 {
 			if len(v.data) == limit {
+				if h.policy != nil {
+					h.policy.ResponseHeaderLimitHits.Add(1)
+				}
 				delete(h.responses, k)
 			}
 			return nil

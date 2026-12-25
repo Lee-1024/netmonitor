@@ -131,9 +131,10 @@ type httpHead struct {
 }
 type policyKey struct{}
 type HTTPPolicy struct {
-	SYN, Payload    atomic.Uint64
-	Failed          atomic.Bool
-	Desired, Active atomic.Pointer[pipeline.AgentConfig]
+	SYN, Payload                                    atomic.Uint64
+	RequestHeaderLimitHits, ResponseHeaderLimitHits atomic.Uint64
+	Failed                                          atomic.Bool
+	Desired, Active                                 atomic.Pointer[pipeline.AgentConfig]
 }
 
 func WithPolicy(ctx context.Context, p *HTTPPolicy) context.Context {
@@ -326,6 +327,9 @@ func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
 	}
 	delete(h.pending, k)
 	if i < 0 {
+		if h.policy != nil {
+			h.policy.RequestHeaderLimitHits.Add(1)
+		}
 		return nil
 	}
 	r, err := http.ReadRequest(bufio.NewReader(bytes.NewReader(v.data[:i+4])))
