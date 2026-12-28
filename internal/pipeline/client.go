@@ -378,7 +378,13 @@ func (c *Client) Run(ctx context.Context) error {
 	}
 }
 func (c *Client) Heartbeat(ctx context.Context, metadata any) error {
-	b, e := json.Marshal(map[string]any{"version": c.opts.Version, "os": runtime.GOOS, "arch": runtime.GOARCH, "kernel": c.opts.Kernel, "status": "online", "capabilities": metadata})
+	return c.sendStatus(ctx, "online", metadata)
+}
+func (c *Client) ReportStopped(ctx context.Context, metadata any) error {
+	return c.sendStatus(ctx, "stopped", metadata)
+}
+func (c *Client) sendStatus(ctx context.Context, status string, metadata any) error {
+	b, e := json.Marshal(map[string]any{"version": c.opts.Version, "os": runtime.GOOS, "arch": runtime.GOARCH, "kernel": c.opts.Kernel, "status": status, "capabilities": metadata})
 	if e != nil {
 		return e
 	}

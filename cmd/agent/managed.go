@@ -37,6 +37,8 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 	var dnsActive atomic.Bool
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
+	ctx, modules := collector.WithModules(ctx)
+	features := collector.ProbeFeatures()
 	dnsCache := collector.NewDNSCache()
 	ctx = collector.WithDNSCache(ctx, dnsCache)
 	if runtime.GOOS == "linux" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64") {
@@ -141,8 +143,10 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 				logger.Warn("HTTP 过滤器更新失败，保留上一配置并重试")
 			}
 			active := policy.Active.Load()
-			httpPreview := active != nil && active.HTTP.Enabled
-			meta := map[string]any{"environment": env, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "dns_capture_active": dnsActive.Load(), "http_preview_active": httpPreview, "limitations": []string{"UDP 含套接字快照和观察到的通信；DNS 支持 UDP 53，HTTP 预览支持明文 HTTP/1.x，HTTPS/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
+			httpPreview := active != nil && active.HTTP.Enabled && dnsActive.Load()
+			states, overall := modules.Snapshot()
+			env.CollectionStatus = overall
+			meta := map[string]any{"environment": env, "modules": states, "ebpf": features, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "dns_capture_active": dnsActive.Load(), "http_preview_active": httpPreview, "limitations": []string{"UDP 含套接字快照和观察到的通信；DNS 支持 UDP 53，HTTP 预览支持明文 HTTP/1.x，HTTPS/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
 			if active != nil && dnsActive.Load() {
 				meta["config_version"] = active.Version
 				meta["http_ports"] = active.HTTP.ParsePorts
@@ -226,6 +230,16 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 		err := <-results
 		if first == nil && !errors.Is(err, context.Canceled) {
 			first = err
+		}
+	}
+	if first != nil && parent.Err() == nil && !errors.Is(first, context.Canceled) {
+		states, _ := modules.Snapshot()
+		env.CollectionStatus = "failed"
+		logger.Error("受管采集停止", "modules", states)
+		report, stop := context.WithTimeout(parent, 3*time.Second)
+		defer stop()
+		if err := client.ReportStopped(report, map[string]any{"environment": env, "modules": states, "ebpf": features}); err != nil {
+			logger.Warn("采集停止状态上报失败", "error", err)
 		}
 	}
 	if errors.Is(first, context.Canceled) {

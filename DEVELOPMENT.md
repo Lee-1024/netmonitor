@@ -2,11 +2,11 @@
 
 核对日期 2026-12-28，仓库代码基线 `256fe20`。按 2026-12-04 系统设计第 4–9、12 节及本地 docs/development 下的 roadmap.md、acceptance.md 编号核对。原 docs 目录被 Git 忽略，本表保留编号及验收条件，随代码提交。
 
-**阶段一仍在开发，尚未通过发布验收。** 37 个工作包中 5 项完成、26 项部分完成、6 项待开发。工作包大小不同，数量不能换算为完成百分比。完成按整个工作包判定，部分完成表示已有实现或验证入口，待开发表示未找到对应实现。
+**阶段一仍在开发，尚未通过发布验收。** 37 个工作包中 6 项完成、25 项部分完成、6 项待开发。工作包大小不同，数量不能换算为完成百分比。完成按整个工作包判定，部分完成表示已有实现或验证入口，待开发表示未找到对应实现。
 
 ## 下一轮优先复查
 
-按序优先收尾 C01 模块挂载与降级证据，其次 C02 进程生命周期。以下现场复查单独跟踪。
+按序优先收尾 C02 进程生命周期，再处理 C03。以下现场复查单独跟踪。
 
 1. C03、P01、NET01。使用 [同机测试步骤](deploy/README.md) 启动最新 Agent，分别验证 GET、POST。按主机、源端口、目标和时间对照 HTTP 事件与关闭摘要。历史样例 47562、34714 有 GET 事件但 Host 为空，34714 还显示未观测到建立。ee9e6b6 已修复缓存 60 秒到期，实机结果待补。接收时间差不能直接当作连接持续时间。
 2. REL01、REL02。断网后恢复上传，核对积压、重传去重和丢弃计数。优先补齐双库实测证据。
@@ -21,7 +21,7 @@
 | F03 | 固定开发工具链与工程入口 | 完成 | [独立开发入口](deploy/development.md)、TestDevelopmentLifecycle、Compose CI | 容器运行结果待 CI 确认 |
 | F04 | 定义传输与管理契约 | 完成 | [v1 契约](api/README.md)、TestContract、生成漂移 CI | — |
 | F05 | 增加持续检查 | 完成 | check.yml、privileged.yml、web/eventColumns.test.mjs | Linux 实测另记验收 |
-| C01 | 能力探测与模块状态 | 部分完成 | internal/collector/features_linux.go、environment.go | 按模块汇报真实挂载结果和降级影响 |
+| C01 | 能力探测与模块状态 | 完成 | modules.go、TestModuleLifecycle、受管心跳及失败离线上报 | 实机兼容性另见 V01 |
 | C02 | 进程生命周期 | 部分完成 | 37e3e99 身份键和快照归属 | 补全启动、退出、父进程链与受管接入 |
 | C03 | TCP 生命周期 | 部分完成 | bec0830 识别进入和离开 established 的状态证据 | 实测短连接乱序、失败和共享 FD，复查建立状态缺失 |
 | C04 | UDP、IPv6 与命名空间 | 部分完成 | e9c8c60、e8f64aa UDP 时间窗和进程候选 | 补网络命名空间隔离及 IPv6 边界验证 |
@@ -111,3 +111,4 @@
 - 2026-12-28 · F03（基于 0e13cb1）。Go 1.26.5、Node 22.14.0。npm run build、go build ./cmd/server、go test ./internal/server -run TestDevelopmentLifecycle 通过，真实 SQLite 服务探活、就绪、取消退出正常。沿用 Vite，本机无 Docker。
 - 2026-12-28 · F04（基于 256fe20）。Buf 重复生成哈希一致，go test ./...、go vet ./...、go build ./... 通过。线上保留 HTTP JSON，收发两端共用生成的批次确认类型。
 - 2026-12-28 · F05（基于 c8186a5）。npm test 4/4、npm run typecheck 通过。Linux go test -c ./internal/collector 通过。独立工作流仅 main 手动触发，要求实际观测同一子进程执行与退出，尚未运行远程作业。
+- 2026-12-28 · C01（基于 b876c88）。go test ./...、go vet ./...、go build ./...、Linux amd64/arm64 Agent 构建通过。覆盖权限、缺失能力、加载失败、模块停止和服务端离线判定，未做 Linux 实机运行。

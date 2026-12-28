@@ -89,3 +89,9 @@ curl -4 --http1.1 --noproxy '*' -sS -o /dev/null -w 'HTTP %{http_code}\n' http:/
 - 只有请求增加时，检查回包是否走同一接口、是否缺段、响应头是否超过 8 KiB 或超过 10 秒。
 - 两项增加但事件为空时，先清空筛选，再检查待上传事件数和队列丢弃数。
 - 对照 curl 的 `-w 'HTTP %{http_code} %{local_ip}:%{local_port} -> %{remote_ip}:%{remote_port}\n'`。连接摘要只在 TCP 关闭后生成，先取消域名过滤按进程 curl 查找对应端点。
+
+### 受管采集状态
+
+主机详情的 capabilities.ebpf 是启动时的基础能力检查。capabilities.modules 单独记录 tcp_state、tcp_accept、tcp_bytes 和 packet 的实际状态、挂载目标、原因及影响。active 表示挂载或初始化完成，不能据此推断无丢包。blocked 表示依赖模块未就绪。permission_denied、unsupported、failed 分别表示权限不足、缺少支持和其他运行错误。
+
+受管采集异常退出会在释放资源后尝试上报 stopped，最多等待 3 秒。送达后主机立即显示离线。网络不可用时仍按末次心跳时间判定。

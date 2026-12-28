@@ -54,6 +54,19 @@ func TestPlatformDurabilityAuthAndIdempotency(t *testing.T) {
 	defer p.Close()
 	h = p.Handler()
 	w = req("GET", "/api/v1/events?host_id=host-a", "admin-secret", "")
+	if stopped := req("POST", "/api/v1/agent/heartbeat", "agent-secret", `{"status":"stopped"}`); stopped.Code != 200 {
+		t.Fatal(stopped.Body)
+	}
+	hosts := req("GET", "/api/v1/hosts", "admin-secret", "")
+	var result struct {
+		Items []struct {
+			Online *bool
+			Status string
+		}
+	}
+	if json.Unmarshal(hosts.Body.Bytes(), &result) != nil || len(result.Items) != 1 || result.Items[0].Online == nil || *result.Items[0].Online || result.Items[0].Status != "stopped" {
+		t.Fatal(hosts.Body)
+	}
 	response.Items = nil
 	_ = json.Unmarshal(w.Body.Bytes(), &response)
 	if len(response.Items) != 1 {

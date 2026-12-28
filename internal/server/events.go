@@ -205,7 +205,7 @@ func (p *Platform) hosts(w http.ResponseWriter, r *http.Request) {
 		m["host_id"] = host
 		m["last_seen"] = at
 		parsed, _ := time.Parse(time.RFC3339Nano, at)
-		m["online"] = time.Since(parsed) < 90*time.Second
+		m["online"] = m["status"] != "stopped" && time.Since(parsed) < 90*time.Second
 		items = append(items, m)
 	}
 	if err = rows.Err(); err != nil {

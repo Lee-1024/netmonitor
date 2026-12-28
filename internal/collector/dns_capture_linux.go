@@ -15,7 +15,8 @@ import (
 )
 
 // WatchDNS 被动观察当前网络命名空间，回环仅保留接收副本。
-func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emitFlow func(UDPFlow) error) error {
+func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emitFlow func(UDPFlow) error) (result error) {
+	defer func() { finishModule(ctx, "packet", result) }()
 	fd, err := unix.Socket(unix.AF_PACKET, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC|unix.SOCK_NONBLOCK, 0)
 	if err != nil {
 		return fmt.Errorf("打开 DNS 采集套接字: %w", err)
@@ -72,6 +73,7 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 	if err = unix.Bind(fd, &unix.SockaddrLinklayer{Protocol: protocol}); err != nil {
 		return err
 	}
+	setModule(ctx, "packet", "active", "")
 	ready()
 	flows := newUDPFlows(4096)
 	loss, _ := ctx.Value(lossCountersKey{}).(*LossCounters)

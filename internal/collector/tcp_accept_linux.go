@@ -18,7 +18,8 @@ import (
 )
 
 // WatchTCPAccepts 在 inet_csk_accept 返回时读 socket，避免 FD 复用和 /proc 查询竞争。
-func WatchTCPAccepts(ctx context.Context, logger *slog.Logger, emit func(TCPAcceptEvent) error) error {
+func WatchTCPAccepts(ctx context.Context, logger *slog.Logger, emit func(TCPAcceptEvent) error) (result error) {
+	defer func() { finishModule(ctx, "tcp_accept", result) }()
 	session, err := sessionFrom(ctx)
 	if err != nil {
 		return err
@@ -66,6 +67,7 @@ func WatchTCPAccepts(ctx context.Context, logger *slog.Logger, emit func(TCPAcce
 		case <-done:
 		}
 	}()
+	setModule(ctx, "tcp_accept", "active", "")
 	logger.Info("TCP 接收端点追踪已启动", "layout_source", "kernel_btf", "note", "内核返回新 socket，尚未关联 syscall FD 或 TCP 状态")
 	var lost uint64
 	defer func() { logger.Info("TCP 接收端点追踪已停止", "lost_samples", lost) }()

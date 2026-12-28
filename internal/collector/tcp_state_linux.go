@@ -19,7 +19,8 @@ import (
 )
 
 // WatchTCPStates 动态读取 tracepoint 格式，并在内核过滤非 TCP 事件。
-func WatchTCPStates(ctx context.Context, logger *slog.Logger, emit func(TCPStateEvent) error) error {
+func WatchTCPStates(ctx context.Context, logger *slog.Logger, emit func(TCPStateEvent) error) (result error) {
+	defer func() { finishModule(ctx, "tcp_state", result) }()
 	var data []byte
 	var err error
 	for _, root := range []string{"/sys/kernel/tracing", "/sys/kernel/debug/tracing"} {
@@ -72,7 +73,13 @@ func WatchTCPStates(ctx context.Context, logger *slog.Logger, emit func(TCPState
 		asm.FnGetCurrentUidGid.Call(), asm.StoreMem(asm.RFP, -280, asm.R0, asm.DWord),
 		asm.Mov.Reg(asm.R1, asm.RFP), asm.Add.Imm(asm.R1, -272), asm.Mov.Imm(asm.R2, 16), asm.FnGetCurrentComm.Call(),
 		asm.Mov.Reg(asm.R1, asm.RFP), asm.Add.Imm(asm.R1, -256), asm.Mov.Imm(asm.R2, int32(layout.Size)), asm.Mov.Reg(asm.R3, asm.R6), asm.FnProbeRead.Call(), asm.JNE.Imm(asm.R0, 0, "exit"))
-	ins = append(ins, tcpByteInstructions(layout, socketOffset, logger)...)
+	byteIns := tcpByteInstructions(layout, socketOffset, logger)
+	if len(byteIns) == 0 {
+		setModule(ctx, "tcp_bytes", "unavailable", "内核 BTF 或字节字段不可用")
+	} else {
+		setModule(ctx, "tcp_bytes", "active", "")
+	}
+	ins = append(ins, byteIns...)
 	ins = append(ins, asm.Mov.Reg(asm.R1, asm.R6).WithSymbol("output"), asm.LoadMapPtr(asm.R2, events.FD()), asm.LoadImm(asm.R3, 0xffffffff, asm.DWord), asm.Mov.Reg(asm.R4, asm.RFP), asm.Add.Imm(asm.R4, -320), asm.Mov.Imm(asm.R5, int32(layout.Size+64)), asm.FnPerfEventOutput.Call(), asm.Mov.Imm(asm.R0, 0).WithSymbol("exit"), asm.Return())
 	prog, err := ebpf.NewProgram(&ebpf.ProgramSpec{Name: "nm_tcp_state", Type: ebpf.TracePoint, License: "GPL", Instructions: ins})
 	if err != nil {
@@ -93,6 +100,7 @@ func WatchTCPStates(ctx context.Context, logger *slog.Logger, emit func(TCPState
 		case <-done:
 		}
 	}()
+	setModule(ctx, "tcp_state", "active", "")
 	logger.Info("TCP 状态追踪已启动", "note", "主动连接记录 SYN_SENT 执行主体；统一网络模式可补接收证据，不代表唯一 socket 持有者")
 	owners := newInitiatorCache(65536)
 	var lost uint64
