@@ -1,0 +1,19 @@
+name: Linux privileged collector
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  process-tracepoints:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: uname -a
+      - run: go test -c -o "$RUNNER_TEMP/collector.test" ./internal/collector
+      - run: sudo env NETMONITOR_PRIVILEGED=1 "$RUNNER_TEMP/collector.test" -test.v -test.timeout=30s -test.run '^TestPrivilegedProcessLifecycle$'
