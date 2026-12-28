@@ -56,3 +56,26 @@ func TestEstablishedOnExitWithoutHandshakeDuration(t *testing.T) {
 		t.Fatalf("离开 established 不能推算握手耗时: %+v", got)
 	}
 }
+
+func TestLateEstablishedAndStaleInitiator(t *testing.T) {
+	owners := newInitiatorCache(2)
+	cache := newSummaryCache(2)
+	apply := func(ns uint64, old, next string, pid uint32, remote string) *ConnectionSummary {
+		e := TCPStateEvent{SocketToken: "s", Local: "local", Remote: remote, KernelNS: ns, OldState: old, NewState: next}
+		if pid > 0 {
+			e.Initiator = &TCPInitiator{PID: pid}
+		}
+		owners.Apply(&e)
+		return cache.Apply(e)
+	}
+	apply(100, "close", "syn_sent", 42, "remote")
+	apply(150, "fin_wait1", "fin_wait2", 0, "remote")
+	apply(80, "close", "syn_sent", 99, "other")
+	apply(90, "syn_sent", "established", 0, "remote")
+	apply(110, "syn_sent", "established", 0, "other")
+	apply(120, "syn_sent", "established", 0, "remote")
+	got := apply(180, "fin_wait2", "close", 0, "remote")
+	if got.Initiator == nil || got.Initiator.PID != 42 || got.ConnectDurationNS == nil || *got.ConnectDurationNS != 20 || got.Outcome != "established_observed" || got.ObservedDurationNS != 80 {
+		t.Fatal(got)
+	}
+}

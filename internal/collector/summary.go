@@ -49,6 +49,13 @@ func (c *summaryCache) Apply(e TCPStateEvent) *ConnectionSummary {
 	}
 	entry := c.entries[e.SocketToken]
 	if entry != nil && e.KernelNS < entry.last {
+		// 跨 CPU 的建立事件可能晚于后续状态。只补当前发起周期内的握手证据。
+		if entry.started && e.KernelNS >= entry.s.FirstNS && e.NewState == "established" && entry.s.ConnectDurationNS == nil && e.Remote == entry.s.Remote && e.Local == entry.s.Local {
+			duration := e.KernelNS - entry.s.FirstNS
+			entry.s.ConnectDurationNS = &duration
+			entry.s.Outcome = "established_observed"
+			entry.established = true
+		}
 		return nil
 	}
 	start := e.OldState == "close" && e.NewState == "syn_sent"

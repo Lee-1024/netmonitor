@@ -34,6 +34,10 @@ func (c *initiatorCache) Apply(e *TCPStateEvent) {
 		return
 	}
 	if e.OldState == "close" && e.NewState == "syn_sent" {
+		if current, ok := c.entries[e.SocketToken]; ok && e.KernelNS < current.since {
+			e.Initiator = nil
+			return
+		}
 		delete(c.entries, e.SocketToken)
 		if e.Initiator != nil && e.Initiator.PID != 0 {
 			if len(c.entries) >= c.limit {

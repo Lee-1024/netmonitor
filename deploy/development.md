@@ -20,3 +20,19 @@ go build -o bin/dev-server.exe ./cmd/server
 ## 前端选择
 
 沿用 React + Vite。管理台依赖登录后的动态查询，无需服务端渲染。静态产物由 Go 同源提供，可沿用单进程部署和现有 API 代理。引入 Next.js 会增加路由迁移和构建维护成本，现阶段不引入。
+
+### 独立 Linux 探针验收
+
+在已核对 SSH 主机指纹的 Windows 开发机上，用 PowerShell 7 从根目录执行。测试机需具备 root 探针权限、tar、sha256sum、curl。仅在授权的测试环境运行。
+
+```powershell
+$env:GOOS = 'linux'
+foreach ($arch in 'amd64','arm64') {
+    $env:GOARCH = $arch
+    go test -c -o "bin/collector-$arch.test" ./internal/collector
+    if ($LASTEXITCODE) { throw 'test build failed' }
+}
+pwsh -NoProfile -File deploy/test-linux.ps1 -Target root@your-test-host
+```
+
+程序通过 OpenSSH 标准输入上传到独立临时目录，校验当前架构文件后运行，退出时删除测试文件。密码由 OpenSSH 在终端读取。日志写入本地 bin/linux-check.log。不会安装或重启服务。
