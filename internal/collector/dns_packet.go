@@ -7,6 +7,7 @@ import (
 )
 
 type DNSPacket struct {
+	Transport   string    `json:"transport"`
 	Kind        string    `json:"kind"`
 	Source      string    `json:"source"`
 	Destination string    `json:"destination"`
@@ -64,7 +65,7 @@ func decodeDNSPacket(packet []byte) (DNSPacket, bool) {
 		return DNSPacket{}, false
 	}
 	return DNSPacket{
-		Kind: "dns_packet", Source: datagram.source.String(),
+		Kind: "dns_packet", Transport: "udp", Source: datagram.source.String(),
 		Destination: datagram.destination.String(), ObservedAt: time.Now().UTC(),
 		DNSMessage: message,
 	}, true

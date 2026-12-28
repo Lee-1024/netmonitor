@@ -105,3 +105,5 @@ exec 表示执行程序。内核报告线程组已无存活线程时记录 proce
 UDP 流按当前网络命名空间、接口、方向及源和目的端点分组。回环只保留接收副本，direction 为 loopback，sender_candidates 和 owner_candidates 分别表示发送及接收候选。unknown 方向省略 outgoing。命名空间缺失或不一致时不关联进程。未进入其他网络命名空间采集。
 
 interface_traffic 记录两次心跳采样间的网卡字节和包数差值，包含未建立连接的网络流量，不推断进程。首样本和计数回退时不生成对应网卡差值。lo 只计接收副本，不跨虚拟网卡累加。TCP 关闭摘要的 tcp_bytes 为内核 TCP 数据计数，retransmitted_segments 为累计重传段数，缺失表示不可用。UDP payload_bytes 仅包含载荷。这些口径不能相加。
+
+明文 DNS 同时观察 UDP 和 TCP 53。TCP 需看到握手，最多保留 256 个方向流，空闲 30 秒清理，缺段时放弃当前方向。主机 dns_query_timeouts 统计未在 10 秒内观测到匹配响应的 A/AAAA 查询，可能包含抓包遗漏。域名候选的 transport 标明协议，source 区分匹配查询与本地 stub，confidence 区分客户端地址、仅主机级别或共享地址。候选不能证明应用实际访问了该域名。

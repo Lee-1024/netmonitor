@@ -2,11 +2,11 @@
 
 核对日期 2026-12-28，仓库代码基线 `ffcf479`。按 2026-12-04 系统设计第 4–9、12 节及本地 docs/development 下的 roadmap.md、acceptance.md 编号核对。原 docs 目录被 Git 忽略，本表保留编号及验收条件，随代码提交。
 
-**阶段一仍在开发，尚未通过发布验收。** 37 个工作包中 10 项完成、21 项部分完成、6 项待开发。工作包大小不同，数量不能换算为完成百分比。完成按整个工作包判定，部分完成表示已有实现或验证入口，待开发表示未找到对应实现。
+**阶段一仍在开发，尚未通过发布验收。** 37 个工作包中 11 项完成、20 项部分完成、6 项待开发。工作包大小不同，数量不能换算为完成百分比。完成按整个工作包判定，部分完成表示已有实现或验证入口，待开发表示未找到对应实现。
 
 ## 下一轮优先复查
 
-按序优先收尾 C06 DNS 证据。以下现场复查单独跟踪。
+按序优先收尾 D01 队列优先级和掉电恢复。以下现场复查单独跟踪。
 
 1. C03、P01、NET01。使用 [同机测试步骤](deploy/README.md) 启动最新 Agent，分别验证 GET、POST。按主机、源端口、目标和时间对照 HTTP 事件与关闭摘要。历史样例 47562、34714 有 GET 事件但 Host 为空，34714 还显示未观测到建立。ee9e6b6 已修复缓存 60 秒到期，实机结果待补。接收时间差不能直接当作连接持续时间。
 2. REL01、REL02。断网后恢复上传，核对积压、重传去重和丢弃计数。优先补齐双库实测证据。
@@ -26,7 +26,7 @@
 | C03 | TCP 生命周期 | 完成 | TestLateEstablishedAndStaleInitiator、TestPrivilegedTCPLifecycle | 远端入站及 HTTPS 另见 NET01/02 |
 | C04 | UDP、IPv6 与命名空间 | 完成 | TestUDPIsolation、TestNamespaceOwnerEvidence、TestPrivilegedUDPLifecycle | 仅观察 Agent 所在网络命名空间 |
 | C05 | 流量及补充包视角 | 完成 | tcp_bytes_linux.go、TestInterfaceBucket、TestPrivilegedTCPLifecycle | 跨库重放另见 D03 |
-| C06 | DNS 与域名证据 | 部分完成 | 7b5db38 关闭后 DNS 补查、8022e9c UDP 53、TTL、CNAME、本机解析器 | 补 TCP DNS、超时和置信度 |
+| C06 | DNS 与域名证据 | 完成 | TestDNSStream、TestDNSProtocolIsolationAndTimeout、TestDNSCandidates | 实网 DNS 另验 |
 | D01 | 有界磁盘队列 | 部分完成 | internal/pipeline/client.go 有界队列、确认和恢复 | 补优先级及掉电实验 |
 | D02 | mTLS 上传与身份 | 部分完成 | 令牌、批量确认、重试退避 | 补 mTLS、证书轮换和撤销 |
 | D03 | 幂等存储与时间桶 | 部分完成 | internal/server/storage.go 双库路径及本地幂等 | 双库故障重放验证、流量桶去重 |
@@ -117,3 +117,4 @@
 - 2026-12-28 · C03 · Ubuntu 20.04.6 LTS / 5.4.0-216-generic / x86_64。TestPrivilegedTCPLifecycle 通过。回环 curl GET、POST 各返回 204，发起 PID 和接收 PID 匹配。原 FD 关闭后副本可通信，拒连未伪造已建立，40 条事件，丢样及摘要淘汰均为 0。乱序建立和旧发起者覆盖由单测验证。脱敏结果见本条，原始日志在本地 bin/linux-c02-c03.log。未验证 HTTPS、跨主机或 HTTP Host 补查。
 - 2026-12-28 · C04 · Ubuntu 20.04.6 LTS / 5.4.0-216-generic / x86_64。IPv4、IPv6 回环各发送 3 个 UDP 数据报，空闲 10 秒后各聚合 3 个、载荷 9 字节，命名空间标识正确。跨命名空间隔离和双方进程候选由单测验证，未跨容器实测。原始日志在本地 bin/linux-c04.log。Go 全量测试、vet、构建、前端 5 项测试及构建通过。
 - 2026-12-28 · C05 · Ubuntu 20.04.6 LTS / 5.4.0-216-generic / x86_64。共享 FD 发送 1 字节，关闭摘要 sent=1、重传段数 0。非零重传解码、网卡计数回退和回环去重由单测验证，未主动制造丢包。日志 bin/linux-c05.log。Go 全量测试、vet、构建及前端构建通过。
+- 2026-12-28 · C06（基于 9060b5f）。Go 全量测试、vet、构建及 Linux amd64/arm64 Agent 构建通过。覆盖 DNS TCP 拆包、连续消息、重传、缺段、超时、HTTP 端口限制、共享地址及跨协议隔离。真实 TCP 53 抓包未验证。

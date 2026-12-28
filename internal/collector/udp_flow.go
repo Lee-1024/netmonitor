@@ -3,23 +3,7 @@ package collector
 import (
 	"net/netip"
 	"time"
-
-	"golang.org/x/net/bpf"
 )
-
-// IPv4 和 IPv6 基本头的协议字段分别位于第 9 和第 6 字节。
-var udpFilter = []bpf.Instruction{
-	bpf.LoadAbsolute{Off: 0, Size: 1},
-	bpf.ALUOpConstant{Op: bpf.ALUOpAnd, Val: 0xf0},
-	bpf.JumpIf{Cond: bpf.JumpEqual, Val: 0x40, SkipTrue: 3},
-	bpf.JumpIf{Cond: bpf.JumpEqual, Val: 0x60, SkipFalse: 5},
-	bpf.LoadAbsolute{Off: 6, Size: 1},
-	bpf.Jump{Skip: 1},
-	bpf.LoadAbsolute{Off: 9, Size: 1},
-	bpf.JumpIf{Cond: bpf.JumpEqual, Val: 17, SkipFalse: 1},
-	bpf.RetConstant{Val: 65575},
-	bpf.RetConstant{Val: 0},
-}
 
 type UDPFlow struct {
 	Namespace        string     `json:"network_namespace,omitempty"`

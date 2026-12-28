@@ -28,7 +28,7 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 	var tracker httpTracker
 	enabled := emitHTTP != nil
 	apply := func(cfg *pipeline.AgentConfig) error {
-		program := udpFilter
+		program := packetFilter(false, nil)
 		next := httpTracker{policy: policy}
 		active := emitHTTP != nil && (cfg == nil || cfg.HTTP.Enabled)
 		if active {
@@ -41,7 +41,7 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 					next.ports[port] = true
 				}
 			}
-			program = captureFilter(next.ports)
+			program = packetFilter(true, next.ports)
 		}
 		code, err := bpf.Assemble(program)
 		if err != nil {
@@ -77,6 +77,7 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 	setModule(ctx, "packet", "active", "")
 	ready()
 	namespace, _ := os.Readlink("/proc/thread-self/ns/net")
+	streams := make(dnsStreams)
 	flows := newUDPFlows(4096)
 	loss, _ := ctx.Value(lossCountersKey{}).(*LossCounters)
 	// PACKET_STATISTICS 的计数在读取后清零，逐次累加到心跳计数。
@@ -112,6 +113,7 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 				}
 			}
 			tracker.expire(now)
+			streams.expire(now)
 			if err := flows.flushExpired(now, emitFlow); err != nil {
 				return err
 			}
@@ -138,9 +140,16 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 		if !ok || (link.Hatype == unix.ARPHRD_LOOPBACK && link.Pkttype == unix.PACKET_OUTGOING) {
 			continue
 		}
-		if enabled && n >= 40 && ((buffer[0]>>4 == 4 && buffer[9] == 6) || (buffer[0]>>4 == 6 && buffer[6] == 6)) {
+		if n >= 40 && ((buffer[0]>>4 == 4 && buffer[9] == 6) || (buffer[0]>>4 == 6 && buffer[6] == 6)) {
 			now := time.Now()
 			received := packetTime(control[:oobn], now)
+			_, err = streams.observe(buffer[:n], int(link.Ifindex), received, emit)
+			if err != nil {
+				return err
+			}
+			if !enabled {
+				continue
+			}
 			// 将内核报文时间映射到本地单调时钟，避免把队列落盘等待计入响应耗时。
 			if delay := now.Sub(received); delay >= 0 && delay < 10*time.Second {
 				now = now.Add(-delay)

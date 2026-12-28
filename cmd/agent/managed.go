@@ -164,7 +164,7 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 			httpPreview := active != nil && active.HTTP.Enabled && dnsActive.Load()
 			states, overall := modules.Snapshot()
 			env.CollectionStatus = overall
-			meta := map[string]any{"environment": env, "modules": states, "ebpf": features, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "dns_capture_active": dnsActive.Load(), "http_preview_active": httpPreview, "limitations": []string{"UDP 含套接字快照和观察到的通信；DNS 支持 UDP 53，HTTP 预览支持明文 HTTP/1.x，HTTPS/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
+			meta := map[string]any{"environment": env, "modules": states, "ebpf": features, "collection_mode": "tcp_preview", "dropped_queue_events": dropped.Load(), "dns_capture_active": dnsActive.Load(), "http_preview_active": httpPreview, "limitations": []string{"UDP 含套接字快照和观察到的通信；DNS 支持 UDP/TCP 53，HTTP 预览支持明文 HTTP/1.x，HTTPS/gRPC 尚未接入", "perf 计数不覆盖所有探针输出失败"}}
 			if active != nil && dnsActive.Load() {
 				meta["config_version"] = active.Version
 				meta["http_ports"] = active.HTTP.ParsePorts
@@ -180,6 +180,7 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 				meta["http_responses_seen"] = responses.Load()
 			}
 			queue := client.QueueStats()
+			meta["dns_query_timeouts"] = dnsCache.ExpireQueries(time.Now())
 			meta["queued_events"] = queue.Events
 			meta["queue_bytes"] = queue.Bytes
 			meta["queue_limit_bytes"] = queue.Limit

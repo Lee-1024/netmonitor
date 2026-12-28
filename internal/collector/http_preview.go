@@ -186,36 +186,10 @@ func (h *httpTracker) expire(now time.Time) {
 	}
 }
 func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
-	if len(b) < 40 {
+	k, t, size, ok := tcpSegment(b, iface)
+	if !ok {
 		return nil
 	}
-	var src, dst netip.Addr
-	var off, end int
-	switch b[0] >> 4 {
-	case 4:
-		if b[9] != 6 || binary.BigEndian.Uint16(b[6:])&0x3fff != 0 {
-			return nil
-		}
-		off, end = int(b[0]&15)*4, int(binary.BigEndian.Uint16(b[2:]))
-		src, dst = netip.AddrFrom4([4]byte(b[12:16])), netip.AddrFrom4([4]byte(b[16:20]))
-	case 6:
-		if b[6] != 6 {
-			return nil
-		}
-		off, end = 40, 40+int(binary.BigEndian.Uint16(b[4:]))
-		src, dst = netip.AddrFrom16([16]byte(b[8:24])), netip.AddrFrom16([16]byte(b[24:40]))
-	default:
-		return nil
-	}
-	if off < 20 || end > len(b) || end < off+20 {
-		return nil
-	}
-	t := b[off:end]
-	size := int(t[12]>>4) * 4
-	if size < 20 || size > len(t) {
-		return nil
-	}
-	k := httpKey{netip.AddrPortFrom(src, binary.BigEndian.Uint16(t)), netip.AddrPortFrom(dst, binary.BigEndian.Uint16(t[2:])), iface}
 	seq, flags := binary.BigEndian.Uint32(t[4:]), t[13]
 	reverse := httpKey{k.dst, k.src, iface}
 	if h.responses[reverse] != nil && flags&2 == 0 {
@@ -380,4 +354,38 @@ func (h *httpTracker) observe(b []byte, iface int, now time.Time) *HTTPPreview {
 		h.pending[k] = next
 	}
 	return &req
+}
+
+func tcpSegment(b []byte, iface int) (httpKey, []byte, int, bool) {
+	if len(b) < 40 {
+		return httpKey{}, nil, 0, false
+	}
+	var src, dst netip.Addr
+	var off, end int
+	switch b[0] >> 4 {
+	case 4:
+		if b[9] != 6 || binary.BigEndian.Uint16(b[6:])&0x3fff != 0 {
+			return httpKey{}, nil, 0, false
+		}
+		off, end = int(b[0]&15)*4, int(binary.BigEndian.Uint16(b[2:]))
+		src, dst = netip.AddrFrom4([4]byte(b[12:16])), netip.AddrFrom4([4]byte(b[16:20]))
+	case 6:
+		if b[6] != 6 {
+			return httpKey{}, nil, 0, false
+		}
+		off, end = 40, 40+int(binary.BigEndian.Uint16(b[4:]))
+		src, dst = netip.AddrFrom16([16]byte(b[8:24])), netip.AddrFrom16([16]byte(b[24:40]))
+	default:
+		return httpKey{}, nil, 0, false
+	}
+	if off < 20 || end > len(b) || end < off+20 {
+		return httpKey{}, nil, 0, false
+	}
+	t := b[off:end]
+	size := int(t[12]>>4) * 4
+	if size < 20 || size > len(t) {
+		return httpKey{}, nil, 0, false
+	}
+	k := httpKey{netip.AddrPortFrom(src, binary.BigEndian.Uint16(t)), netip.AddrPortFrom(dst, binary.BigEndian.Uint16(t[2:])), iface}
+	return k, t, size, true
 }
