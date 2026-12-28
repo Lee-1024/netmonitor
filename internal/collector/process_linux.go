@@ -33,7 +33,7 @@ func WatchProcesses(ctx context.Context, logger *slog.Logger, emit func(ProcessE
 		return fmt.Errorf("创建 perf reader: %w", err)
 	}
 	defer reader.Close()
-	fields := processFields()
+	fields := processFields(logger)
 	for _, spec := range []struct {
 		name string
 		kind int32

@@ -27,7 +27,7 @@ func TestPrivilegedProcessLifecycle(t *testing.T) {
 	events := make(chan ProcessEvent, 128)
 	done := make(chan error, 1)
 	go func() {
-		done <- WatchProcesses(ctx, slog.Default(), func(e ProcessEvent) error {
+		done <- WatchProcesses(ctx, slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug})), func(e ProcessEvent) error {
 			if e.Comm == "true" {
 				select {
 				case events <- e:

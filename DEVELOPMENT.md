@@ -113,3 +113,4 @@
 - 2026-12-28 · F05（基于 c8186a5）。npm test 4/4、npm run typecheck 通过。Linux go test -c ./internal/collector 通过。独立工作流仅 main 手动触发，要求实际观测同一子进程执行与退出，尚未运行远程作业。
 - 2026-12-28 · C01（基于 b876c88）。go test ./...、go vet ./...、go build ./...、Linux amd64/arm64 Agent 构建通过。覆盖权限、缺失能力、加载失败、模块停止和服务端离线判定，未做 Linux 实机运行。
 - 2026-12-28 · C02（基于 deba3c4）。go test ./...、go vet ./...、go build ./...、Linux amd64/arm64 Agent 及采集测试编译通过。覆盖父进程消失、PID 重用、进程组最后线程退出与未知状态。特权作业增加父子身份和执行退出键一致性断言，未做目标内核实测。
+- 2026-12-28 · C02 · Ubuntu 20.04.6 LTS / 5.4.0-216-generic / x86_64。8ef8ce8 的 TestPrivilegedProcessLifecycle 首测 /bin/true 的执行身份为空，诊断为 task_struct 同名 BTF 类型冲突。修复后按所需字段校验各定义偏移，冲突时降级。14:39:56 复测执行和进程退出身份相同、父进程键匹配，丢样 0。TestDuplicateTaskLayouts 验证同名一致和冲突两种情况。脱敏记录见本条，原始日志在本地 bin/linux-check-second.log。
