@@ -22,3 +22,18 @@ func TestTCPByteAvailability(t *testing.T) {
 		t.Fatalf("连接摘要缺少计数: %+v", summary)
 	}
 }
+
+func TestRetransmitAvailability(t *testing.T) {
+	var b [24]byte
+	binary.NativeEndian.PutUint32(b[16:], 1)
+	if decodeTCPBytes(b[:]).RetransmittedSegments != nil {
+		t.Fatal("unknown retransmits")
+	}
+	binary.NativeEndian.PutUint32(b[16:], 3)
+	for _, n := range []uint32{0, 42} {
+		binary.NativeEndian.PutUint32(b[20:], n)
+		if v := decodeTCPBytes(b[:]).RetransmittedSegments; v == nil || *v != n {
+			t.Fatal(v)
+		}
+	}
+}

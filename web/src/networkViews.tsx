@@ -171,6 +171,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
                   : '已观测到建立';
               }},
               {title: 'TCP 发送（B）', render: (_: unknown, {payload}: typeof items[number]) => show((payload.tcp_bytes as {sent?: number} | undefined)?.sent)},
+              {title: '重传段数', render: (_: unknown, {payload}: typeof items[number]) => show((payload.tcp_bytes as {retransmitted_segments?: number} | undefined)?.retransmitted_segments)},
               {title: 'TCP 接收（B）', render: (_: unknown, {payload}: typeof items[number]) => show((payload.tcp_bytes as {received?: number} | undefined)?.received)},
             ] : []),
             {title: '进程', render: (_, {payload}) => {

@@ -9,7 +9,7 @@ import (
 )
 
 // InterfaceCounters 保存网卡累计计数，字段顺序与速率计算一致。
-type InterfaceCounters [6]uint64
+type InterfaceCounters [8]uint64
 
 // ReadInterfaceCounters 读取 Linux /proc/net/dev。
 func ReadInterfaceCounters(reader io.Reader) (map[string]InterfaceCounters, error) {
@@ -25,7 +25,7 @@ func ReadInterfaceCounters(reader io.Reader) (map[string]InterfaceCounters, erro
 			return nil, fmt.Errorf("网卡 %q 计数列数无效", strings.TrimSpace(name))
 		}
 		var counters InterfaceCounters
-		for index, column := range [...]int{0, 8, 2, 10, 3, 11} {
+		for index, column := range [...]int{0, 8, 2, 10, 3, 11, 1, 9} {
 			value, err := strconv.ParseUint(fields[column], 10, 64)
 			if err != nil {
 				return nil, fmt.Errorf("网卡 %q 计数无效: %w", strings.TrimSpace(name), err)

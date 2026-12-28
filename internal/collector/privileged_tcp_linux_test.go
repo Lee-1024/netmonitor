@@ -122,6 +122,10 @@ func TestPrivilegedTCPLifecycle(t *testing.T) {
 	if s.Outcome != "established_observed" || s.Local != client.LocalAddr().String() {
 		t.Fatalf("short connection: %+v", s)
 	}
+	if s.Bytes == nil || s.Bytes.Sent != 1 || s.Bytes.RetransmittedSegments == nil || *s.Bytes.RetransmittedSegments != 0 {
+		t.Fatalf("one-byte baseline: %+v", s.Bytes)
+	}
+	t.Log("TCP sent=1, retransmitted_segments=0")
 	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Connection", "close")
 		w.WriteHeader(204)

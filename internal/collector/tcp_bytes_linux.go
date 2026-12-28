@@ -37,5 +37,11 @@ func tcpByteInstructions(layout tcpStateLayout, socketOffset int16, logger *slog
 			asm.FnProbeRead.Call(), asm.JNE.Imm(asm.R0, 0, "output"),
 		)
 	}
-	return append(instructions, asm.StoreImm(asm.RFP, -304, 1, asm.DWord))
+	instructions = append(instructions, asm.StoreImm(asm.RFP, -304, 1, asm.Word))
+	if off, size, err := btfField(socket, "total_retrans"); err == nil && size == 4 && off+4 <= int(socket.Size) {
+		instructions = append(instructions, asm.Mov.Reg(asm.R1, asm.RFP), asm.Add.Imm(asm.R1, -300),
+			asm.Mov.Imm(asm.R2, 4), asm.Mov.Reg(asm.R3, asm.R7), asm.Add.Imm(asm.R3, int32(off)),
+			asm.FnProbeRead.Call(), asm.JNE.Imm(asm.R0, 0, "output"), asm.StoreImm(asm.RFP, -304, 3, asm.Word))
+	}
+	return instructions
 }

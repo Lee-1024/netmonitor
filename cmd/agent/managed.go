@@ -208,10 +208,16 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 				} else {
 					meta["tcp_metrics"] = metrics
 				}
-				if rows, err := interfaces.sample(); err != nil {
+				if rows, bucket, err := interfaces.sample(); err != nil {
 					logger.Debug("读取网卡计数失败", "error", err)
 				} else {
 					meta["interfaces"] = rows
+					if bucket != nil {
+						if err := client.Emit(bucket); err != nil {
+							dropped.Add(1)
+							logger.Warn("流量时间桶入队失败", "error", err)
+						}
+					}
 				}
 			}
 			if err := client.Heartbeat(ctx, meta); err != nil && ctx.Err() == nil {

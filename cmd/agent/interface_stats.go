@@ -13,15 +13,15 @@ type interfaceSampler struct {
 	at       time.Time
 }
 
-func (sampler *interfaceSampler) sample() ([]map[string]any, error) {
+func (sampler *interfaceSampler) sample() ([]map[string]any, *trafficBucket, error) {
 	file, err := os.Open("/proc/net/dev")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer file.Close()
 	current, err := collector.ReadInterfaceCounters(file)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	now := time.Now()
 	names := make([]string, 0, len(current))
@@ -39,6 +39,7 @@ func (sampler *interfaceSampler) sample() ([]map[string]any, error) {
 		}
 		rows = append(rows, row)
 	}
+	bucket := interfaceBucket(sampler.previous, current, sampler.at, now)
 	sampler.previous, sampler.at = current, now
-	return rows, nil
+	return rows, bucket, nil
 }

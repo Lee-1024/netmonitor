@@ -103,3 +103,5 @@ Linux 受管 Agent 先尝试挂载执行和退出探针，再遍历 /proc 生成
 exec 表示执行程序。内核报告线程组已无存活线程时记录 process_exit，其余退出记录为 thread_exit。内核字段不足时身份可能缺失，不能将缺失推断为进程仍在运行。探针不可用时仍尝试发送启动快照。通过 Linux privileged collector 作业验证 /bin/true 的执行、退出及父进程身份。
 
 UDP 流按当前网络命名空间、接口、方向及源和目的端点分组。回环只保留接收副本，direction 为 loopback，sender_candidates 和 owner_candidates 分别表示发送及接收候选。unknown 方向省略 outgoing。命名空间缺失或不一致时不关联进程。未进入其他网络命名空间采集。
+
+interface_traffic 记录两次心跳采样间的网卡字节和包数差值，包含未建立连接的网络流量，不推断进程。首样本和计数回退时不生成对应网卡差值。lo 只计接收副本，不跨虚拟网卡累加。TCP 关闭摘要的 tcp_bytes 为内核 TCP 数据计数，retransmitted_segments 为累计重传段数，缺失表示不可用。UDP payload_bytes 仅包含载荷。这些口径不能相加。
