@@ -295,7 +295,7 @@ func processCondition(clickhouse bool, key, process string) (string, []any) {
 		}
 		options = append(options, match("payload", path))
 	}
-	for _, field := range []string{"owners", "owner_candidates"} {
+	for _, field := range []string{"owners", "owner_candidates", "sender_candidates"} {
 		if clickhouse {
 			options = append(options, "arrayExists(owner -> "+match("owner", "")+", JSONExtractArrayRaw(payload, '"+field+"'))")
 		} else {

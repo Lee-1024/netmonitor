@@ -14,13 +14,14 @@ import (
 
 // TCPConnection 是当前网络命名空间的瞬时连接，不能推断连接发起方向或开始时间。
 type TCPConnection struct {
-	Kind   string     `json:"kind"`
-	Source string     `json:"source"`
-	Local  string     `json:"local"`
-	Remote string     `json:"remote"`
-	State  string     `json:"state"`
-	Inode  string     `json:"inode"`
-	Owners []TCPOwner `json:"owners"`
+	Namespace string     `json:"network_namespace,omitempty"`
+	Kind      string     `json:"kind"`
+	Source    string     `json:"source"`
+	Local     string     `json:"local"`
+	Remote    string     `json:"remote"`
+	State     string     `json:"state"`
+	Inode     string     `json:"inode"`
+	Owners    []TCPOwner `json:"owners"`
 }
 
 // TCPOwner 仅表示扫描时持有该 socket 的进程；共享 socket 可对应多个进程。

@@ -16,4 +16,4 @@ jobs:
           go-version-file: go.mod
       - run: uname -a
       - run: go test -c -o "$RUNNER_TEMP/collector.test" ./internal/collector
-      - run: sudo env NETMONITOR_PRIVILEGED=1 "$RUNNER_TEMP/collector.test" -test.v -test.timeout=30s -test.run '^TestPrivileged(Process|TCP)Lifecycle$'
+      - run: sudo env NETMONITOR_PRIVILEGED=1 "$RUNNER_TEMP/collector.test" -test.v -test.timeout=55s -test.run '^TestPrivileged(Process|TCP|UDP)Lifecycle$'

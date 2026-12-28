@@ -29,3 +29,9 @@ test('process labels deduplicate owners and discard invalid PIDs', () => {
   assert.equal(eventColumns({payload:{owners:[owner,owner,null,{pid:-1}]}}).associated_process,'worker (PID 9)');
   assert.equal(eventColumns({payload:null}).associated_process,undefined);
 });
+
+test('loopback separates sender and receiver candidates', () => {
+  const row = eventColumns({kind:'udp_flow',payload:{direction:'loopback',outgoing:false,sender_candidates:[{pid:1}],owner_candidates:[{pid:2}]}});
+  assert.equal(row.udp_direction,'本机回环');
+  assert.equal(row.udp_owners,'发送 PID 1、接收 PID 2');
+});

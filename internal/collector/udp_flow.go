@@ -22,23 +22,26 @@ var udpFilter = []bpf.Instruction{
 }
 
 type UDPFlow struct {
-	OwnerCandidates []TCPOwner `json:"owner_candidates,omitempty"`
-	OwnerSampledAt  *time.Time `json:"owner_sampled_at,omitempty"`
-	Kind            string     `json:"kind"`
-	Source          string     `json:"source"`
-	Destination     string     `json:"destination"`
-	InterfaceIndex  int        `json:"interface_index"`
-	Outgoing        bool       `json:"outgoing"`
-	FirstAt         time.Time  `json:"first_at"`
-	LastAt          time.Time  `json:"last_at"`
-	Datagrams       uint64     `json:"datagrams"`
-	PayloadBytes    uint64     `json:"payload_bytes"`
+	Namespace        string     `json:"network_namespace,omitempty"`
+	Direction        string     `json:"direction"`
+	SenderCandidates []TCPOwner `json:"sender_candidates,omitempty"`
+	OwnerCandidates  []TCPOwner `json:"owner_candidates,omitempty"`
+	OwnerSampledAt   *time.Time `json:"owner_sampled_at,omitempty"`
+	Kind             string     `json:"kind"`
+	Source           string     `json:"source"`
+	Destination      string     `json:"destination"`
+	InterfaceIndex   int        `json:"interface_index"`
+	Outgoing         *bool      `json:"outgoing,omitempty"`
+	FirstAt          time.Time  `json:"first_at"`
+	LastAt           time.Time  `json:"last_at"`
+	Datagrams        uint64     `json:"datagrams"`
+	PayloadBytes     uint64     `json:"payload_bytes"`
 }
 
 type udpFlowKey struct {
-	source, destination netip.AddrPort
-	ifindex             int
-	outgoing            bool
+	source, destination  netip.AddrPort
+	ifindex              int
+	namespace, direction string
 }
 
 type udpFlows struct {
@@ -50,15 +53,19 @@ func newUDPFlows(limit int) *udpFlows {
 	return &udpFlows{flows: make(map[udpFlowKey]*UDPFlow), limit: limit}
 }
 
-func (f *udpFlows) add(packet udpPacket, ifindex int, outgoing bool, at time.Time) bool {
-	key := udpFlowKey{packet.source, packet.destination, ifindex, outgoing}
+func (f *udpFlows) add(packet udpPacket, ifindex int, namespace, direction string, at time.Time) bool {
+	key := udpFlowKey{packet.source, packet.destination, ifindex, namespace, direction}
 	flow := f.flows[key]
 	if flow == nil {
 		if len(f.flows) >= f.limit {
 			return false
 		}
 		flow = &UDPFlow{Kind: "udp_flow", Source: packet.source.String(), Destination: packet.destination.String(),
-			InterfaceIndex: ifindex, Outgoing: outgoing, FirstAt: at}
+			InterfaceIndex: ifindex, Namespace: namespace, Direction: direction, FirstAt: at}
+		if direction != "unknown" {
+			outgoing := direction == "outgoing"
+			flow.Outgoing = &outgoing
+		}
 		f.flows[key] = flow
 	}
 	flow.LastAt = at

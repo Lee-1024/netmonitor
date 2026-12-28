@@ -16,14 +16,18 @@ export function eventColumns(row: Fields): Fields {
   const payload = fields(row.payload);
   if (row.kind === 'http_request' || row.kind === 'http_response') return {local_endpoint: payload.source, remote_endpoint: payload.destination, http_method: payload.method, http_host: payload.host, status: payload.status, header_duration_ns: payload.header_duration_ns, request_id: payload.request_id};
   if (row.kind === 'udp_flow') {
-    const direction = payload.outgoing === true ? '发送' : payload.outgoing === false ? '接收' : '—';
+    const loopback = payload.direction === 'loopback';
+    const labels = (v: unknown) => Array.isArray(v) ? v.map(processLabel).filter(Boolean).join('、') : '';
+    const senders = labels(payload.sender_candidates);
+    const receivers = labels(payload.owner_candidates);
+    const direction = loopback ? '本机回环' : payload.outgoing === true ? '发送' : payload.outgoing === false ? '接收' : '—';
     return {
       local_endpoint: payload.outgoing === true ? payload.source : payload.outgoing === false ? payload.destination : undefined,
       remote_endpoint: payload.outgoing === true ? payload.destination : payload.outgoing === false ? payload.source : undefined,
       udp_direction: direction,
-      udp_owners: Array.isArray(payload.owner_candidates)
-        ? payload.owner_candidates.map(processLabel).filter(Boolean).join('、')
-        : undefined,
+      udp_owners: loopback
+        ? [senders && '发送 ' + senders, receivers && '接收 ' + receivers].filter(Boolean).join('、') || undefined
+        : receivers || undefined,
       udp_datagrams: typeof payload.datagrams === 'number' ? payload.datagrams.toLocaleString('zh-CN') : undefined,
       udp_bytes: typeof payload.payload_bytes === 'number' ? payload.payload_bytes.toLocaleString('zh-CN') : undefined,
     };

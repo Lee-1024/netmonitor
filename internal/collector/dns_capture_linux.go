@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"netmonitor/internal/pipeline"
+	"os"
 	"time"
 
 	"golang.org/x/net/bpf"
@@ -75,6 +76,7 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 	}
 	setModule(ctx, "packet", "active", "")
 	ready()
+	namespace, _ := os.Readlink("/proc/thread-self/ns/net")
 	flows := newUDPFlows(4096)
 	loss, _ := ctx.Value(lossCountersKey{}).(*LossCounters)
 	// PACKET_STATISTICS 的计数在读取后清零，逐次累加到心跳计数。
@@ -158,7 +160,7 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 			continue
 		}
 		if packet, ok := decodeUDPPacket(buffer[:n]); ok {
-			if !flows.add(packet, int(link.Ifindex), link.Pkttype == unix.PACKET_OUTGOING, time.Now()) && loss != nil {
+			if !flows.add(packet, int(link.Ifindex), namespace, udpDirection(link), time.Now()) && loss != nil {
 				loss.UDPFlowOverflow.Add(1)
 			}
 		}
@@ -170,6 +172,20 @@ func WatchDNS(ctx context.Context, ready func(), emit func(DNSPacket) error, emi
 		}
 	}
 	return nil
+}
+
+func udpDirection(link *unix.SockaddrLinklayer) string {
+	if link.Hatype == unix.ARPHRD_LOOPBACK {
+		return "loopback"
+	}
+	switch link.Pkttype {
+	case unix.PACKET_OUTGOING:
+		return "outgoing"
+	case unix.PACKET_HOST, unix.PACKET_BROADCAST, unix.PACKET_MULTICAST:
+		return "incoming"
+	default:
+		return "unknown"
+	}
 }
 
 // packetTime 优先使用内核记录的收包时间。

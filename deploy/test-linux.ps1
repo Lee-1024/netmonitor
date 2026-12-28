@@ -23,7 +23,7 @@ case $(uname -m) in
 esac
 echo "$digest  $file" | sha256sum -c -
 chmod 700 "$file"
-NETMONITOR_PRIVILEGED=1 "./$file" -test.v -test.timeout=40s -test.run '^(TestDuplicateTaskLayouts|TestPrivileged(Process|TCP)Lifecycle)$' 2>&1
+NETMONITOR_PRIVILEGED=1 "./$file" -test.v -test.timeout=40s -test.run '^(TestDuplicateTaskLayouts|TestPrivileged(Process|TCP|UDP)Lifecycle)$' 2>&1
 '@
 $command = $script.Replace('AMD_HASH',$amd).Replace('ARM_HASH',$arm).Replace("`r",'')
 $info = [Diagnostics.ProcessStartInfo]::new()

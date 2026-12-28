@@ -12,6 +12,7 @@ import (
 )
 
 type udpSnapshotStatus struct {
+	Namespace  string                    `json:"network_namespace,omitempty"`
 	SampledAt  time.Time                 `json:"sampled_at"`
 	Found      int                       `json:"found"`
 	Queued     int                       `json:"queued"`
@@ -33,7 +34,11 @@ func uploadSocketSnapshots(ctx context.Context, logger *slog.Logger, client *pip
 		}
 	}
 	udp, err := collector.ReadUDPSnapshot(root)
-	status := udpSnapshotStatus{SampledAt: time.Now().UTC(), Found: len(udp), ReadFailed: err != nil}
+	namespace, _ := os.Readlink("/proc/self/ns/net")
+	for i := range udp {
+		udp[i].Namespace = namespace
+	}
+	status := udpSnapshotStatus{Namespace: namespace, SampledAt: time.Now().UTC(), Found: len(udp), ReadFailed: err != nil}
 	if err != nil {
 		logger.Warn("读取 UDP 快照失败", "error", err)
 	}

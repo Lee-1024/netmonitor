@@ -1,12 +1,12 @@
 # Netmonitor 开发与验收台账
 
-核对日期 2026-12-28，仓库代码基线 `deba3c4`。按 2026-12-04 系统设计第 4–9、12 节及本地 docs/development 下的 roadmap.md、acceptance.md 编号核对。原 docs 目录被 Git 忽略，本表保留编号及验收条件，随代码提交。
+核对日期 2026-12-28，仓库代码基线 `ffcf479`。按 2026-12-04 系统设计第 4–9、12 节及本地 docs/development 下的 roadmap.md、acceptance.md 编号核对。原 docs 目录被 Git 忽略，本表保留编号及验收条件，随代码提交。
 
-**阶段一仍在开发，尚未通过发布验收。** 37 个工作包中 8 项完成、23 项部分完成、6 项待开发。工作包大小不同，数量不能换算为完成百分比。完成按整个工作包判定，部分完成表示已有实现或验证入口，待开发表示未找到对应实现。
+**阶段一仍在开发，尚未通过发布验收。** 37 个工作包中 9 项完成、22 项部分完成、6 项待开发。工作包大小不同，数量不能换算为完成百分比。完成按整个工作包判定，部分完成表示已有实现或验证入口，待开发表示未找到对应实现。
 
 ## 下一轮优先复查
 
-按序优先收尾 C04 UDP、IPv6 和网络命名空间。以下现场复查单独跟踪。
+按序优先收尾 C05 流量计数和对账。以下现场复查单独跟踪。
 
 1. C03、P01、NET01。使用 [同机测试步骤](deploy/README.md) 启动最新 Agent，分别验证 GET、POST。按主机、源端口、目标和时间对照 HTTP 事件与关闭摘要。历史样例 47562、34714 有 GET 事件但 Host 为空，34714 还显示未观测到建立。ee9e6b6 已修复缓存 60 秒到期，实机结果待补。接收时间差不能直接当作连接持续时间。
 2. REL01、REL02。断网后恢复上传，核对积压、重传去重和丢弃计数。优先补齐双库实测证据。
@@ -24,7 +24,7 @@
 | C01 | 能力探测与模块状态 | 完成 | modules.go、TestModuleLifecycle、受管心跳及失败离线上报 | 实机兼容性另见 V01 |
 | C02 | 进程生命周期 | 完成 | WatchProcessLifecycle、TestProcessLifecycleIdentity、TestPrivilegedProcessLifecycle | 3188eb0 已在目标内核通过进程测试 |
 | C03 | TCP 生命周期 | 完成 | TestLateEstablishedAndStaleInitiator、TestPrivilegedTCPLifecycle | 远端入站及 HTTPS 另见 NET01/02 |
-| C04 | UDP、IPv6 与命名空间 | 部分完成 | e9c8c60、e8f64aa UDP 时间窗和进程候选 | 补网络命名空间隔离及 IPv6 边界验证 |
+| C04 | UDP、IPv6 与命名空间 | 完成 | TestUDPIsolation、TestNamespaceOwnerEvidence、TestPrivilegedUDPLifecycle | 仅观察 Agent 所在网络命名空间 |
 | C05 | 流量及补充包视角 | 部分完成 | 9a65eec TCP 字节和主机网卡计数 | 补重传、分桶和基准对账 |
 | C06 | DNS 与域名证据 | 部分完成 | 7b5db38 关闭后 DNS 补查、8022e9c UDP 53、TTL、CNAME、本机解析器 | 补 TCP DNS、超时和置信度 |
 | D01 | 有界磁盘队列 | 部分完成 | internal/pipeline/client.go 有界队列、确认和恢复 | 补优先级及掉电实验 |
@@ -115,3 +115,4 @@
 - 2026-12-28 · C02（基于 deba3c4）。go test ./...、go vet ./...、go build ./...、Linux amd64/arm64 Agent 及采集测试编译通过。覆盖父进程消失、PID 重用、进程组最后线程退出与未知状态。特权作业增加父子身份和执行退出键一致性断言，未做目标内核实测。
 - 2026-12-28 · C02 · Ubuntu 20.04.6 LTS / 5.4.0-216-generic / x86_64。8ef8ce8 的 TestPrivilegedProcessLifecycle 首测 /bin/true 的执行身份为空，诊断为 task_struct 同名 BTF 类型冲突。修复后按所需字段校验各定义偏移，冲突时降级。14:39:56 复测执行和进程退出身份相同、父进程键匹配，丢样 0。TestDuplicateTaskLayouts 验证同名一致和冲突两种情况。脱敏记录见本条，原始日志在本地 bin/linux-check-second.log。
 - 2026-12-28 · C03 · Ubuntu 20.04.6 LTS / 5.4.0-216-generic / x86_64。TestPrivilegedTCPLifecycle 通过。回环 curl GET、POST 各返回 204，发起 PID 和接收 PID 匹配。原 FD 关闭后副本可通信，拒连未伪造已建立，40 条事件，丢样及摘要淘汰均为 0。乱序建立和旧发起者覆盖由单测验证。脱敏结果见本条，原始日志在本地 bin/linux-c02-c03.log。未验证 HTTPS、跨主机或 HTTP Host 补查。
+- 2026-12-28 · C04 · Ubuntu 20.04.6 LTS / 5.4.0-216-generic / x86_64。IPv4、IPv6 回环各发送 3 个 UDP 数据报，空闲 10 秒后各聚合 3 个、载荷 9 字节，命名空间标识正确。跨命名空间隔离和双方进程候选由单测验证，未跨容器实测。原始日志在本地 bin/linux-c04.log。Go 全量测试、vet、构建、前端 5 项测试及构建通过。

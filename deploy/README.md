@@ -101,3 +101,5 @@ curl -4 --http1.1 --noproxy '*' -sS -o /dev/null -w 'HTTP %{http_code}\n' http:/
 Linux 受管 Agent 先尝试挂载执行和退出探针，再遍历 /proc 生成 process_snapshot。两路记录可能交错，按 process_key 关联，沿 parent_key 查找父进程。parent_pid 单独出现时不能据此拼接历史进程。快照仅包含遍历时仍可读取的进程。
 
 exec 表示执行程序。内核报告线程组已无存活线程时记录 process_exit，其余退出记录为 thread_exit。内核字段不足时身份可能缺失，不能将缺失推断为进程仍在运行。探针不可用时仍尝试发送启动快照。通过 Linux privileged collector 作业验证 /bin/true 的执行、退出及父进程身份。
+
+UDP 流按当前网络命名空间、接口、方向及源和目的端点分组。回环只保留接收副本，direction 为 loopback，sender_candidates 和 owner_candidates 分别表示发送及接收候选。unknown 方向省略 outgoing。命名空间缺失或不一致时不关联进程。未进入其他网络命名空间采集。
