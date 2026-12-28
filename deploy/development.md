@@ -1,0 +1,22 @@
+# 独立开发环境
+
+使用 go.mod 指定的 Go 1.26.5、web/.nvmrc 指定的 Node 22.14.0 和随附的 npm 10.9.2。在仓库根目录执行 `node deploy/dev-init.mjs`。它只创建一次独立开发凭据，不打印令牌。请限制本机文件访问权限。
+
+## 本机运行
+
+```sh
+npm --prefix web ci
+npm --prefix web run build
+go build -o bin/dev-server.exe ./cmd/server
+./bin/dev-server.exe --credentials-file secrets/dev/credentials.json --db data/dev/events.db --artifact-dir data/dev/artifacts
+```
+
+访问 http://127.0.0.1:8080，填入 secrets/dev/credentials.json 的 admin_token。GET /healthz 和 /readyz 应返回 200。首次启动主机列表为空，只有接入真实 Agent 后才有数据。按 Ctrl+C 等待服务停止。前端热更新可另开终端执行 `npm --prefix web run dev`，Vite 将 /api 代理到本机 8080。
+
+## Compose
+
+初始化凭据后执行 `docker compose -f deploy/compose.yaml up --build --wait`。访问 http://127.0.0.1:18080。执行 `docker compose -f deploy/compose.yaml down` 停止并保留独立 SQLite 卷。此环境不使用生产数据库或采集权限。
+
+## 前端选择
+
+沿用 React + Vite。管理台依赖登录后的动态查询，无需服务端渲染。静态产物由 Go 同源提供，可沿用单进程部署和现有 API 代理。引入 Next.js 会增加路由迁移和构建维护成本，现阶段不引入。

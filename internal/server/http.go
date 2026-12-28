@@ -41,6 +41,10 @@ func RunHandler(ctx context.Context, address string, logger *slog.Logger, handle
 	if err != nil {
 		return err
 	}
+	return serveListener(ctx, listener, logger, handler, cert, key)
+}
+
+func serveListener(ctx context.Context, listener net.Listener, logger *slog.Logger, handler http.Handler, cert, key string) error {
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
 	done := make(chan error, 1)
 	go func() {

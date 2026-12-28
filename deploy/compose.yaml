@@ -1,0 +1,24 @@
+name: netmonitor-dev
+services:
+  console:
+    build:
+      context: ..
+      dockerfile: deploy/dev.Dockerfile
+    ports:
+      - "127.0.0.1:18080:8080"
+    volumes:
+      - dev-data:/app/data
+      - type: bind
+        source: ../secrets/dev/credentials.json
+        target: /run/credentials.json
+        read_only: true
+        bind:
+          create_host_path: false
+    stop_grace_period: 15s
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+volumes:
+  dev-data: {}
