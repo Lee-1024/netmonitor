@@ -1,6 +1,6 @@
 # Netmonitor 开发与验收台账
 
-核对日期 2026-12-28，仓库代码基线 `6c9f95d`。按 2026-12-04 系统设计第 4–9、12 节及本地 docs/development 下的 roadmap.md、acceptance.md 编号核对。原 docs 目录被 Git 忽略，本表保留编号及验收条件，随代码提交。
+核对日期 2026-12-28，仓库代码基线 `9a24986`。按 2026-12-04 系统设计第 4–9、12 节及本地 docs/development 下的 roadmap.md、acceptance.md 编号核对。原 docs 目录被 Git 忽略，本表保留编号及验收条件，随代码提交。
 
 **阶段一仍在开发，尚未通过发布验收。** 37 个工作包中 12 项完成、19 项部分完成、6 项待开发。工作包大小不同，数量不能换算为完成百分比。完成按整个工作包判定，部分完成表示已有实现或验证入口，待开发表示未找到对应实现。
 
@@ -29,7 +29,7 @@ D01 按要求保留硬断电待验收，进程强制退出恢复已通过。后�
 | C06 | DNS 与域名证据 | 完成 | TestDNSStream、TestDNSProtocolIsolationAndTimeout、TestDNSCandidates | 实网 DNS 另验 |
 | D01 | 有界磁盘队列 | 部分完成 | TestPriorityReserveAndReplay、TestQueueCrashRecovery 已在目标机通过 | 保留独立虚拟机硬断电验收 |
 | D02 | mTLS 上传与身份 | 完成 | AgentTrust、AgentTransport、TestAgentCertificateLifecycle | 现场启用需部署 CA 与主机指纹清单 |
-| D03 | 幂等存储与时间桶 | 部分完成 | internal/server/storage.go 双库路径及本地幂等 | 双库故障重放验证、流量桶去重 |
+| D03 | 幂等存储与时间桶 | 部分完成 | TestStableBucketID、TestTrafficReplay、deploy/test-replay.sh | 双库故障重放待实测 |
 | D04 | 查询 API 与权限 | 部分完成 | 7b078ab 查询过滤、游标和账号认证 | 补角色权限与导出审计 |
 | D05 | 主机健康和配置 | 部分完成 | b9a1206 配置持久化，4f133f3 端口过滤。端口热更新与恢复已实测 | 时钟偏差及其他参数切换验收 |
 | U01 | 布局、认证与统一筛选 | 部分完成 | 11842ac React、Ant Design 表单和表格 | 补 URL 状态、统一时区和权限测试 |
@@ -120,3 +120,4 @@ D01 按要求保留硬断电待验收，进程强制退出恢复已通过。后�
 - 2026-12-28 · C06（基于 9060b5f）。Go 全量测试、vet、构建及 Linux amd64/arm64 Agent 构建通过。覆盖 DNS TCP 拆包、连续消息、重传、缺段、超时、HTTP 端口限制、共享地址及跨协议隔离。真实 TCP 53 抓包未验证。
 - 2026-12-28 · D01 · Ubuntu 20.04.6 LTS / 5.4.0-216-generic / x86_64。测试子进程有一个已发送未确认事件和一个半写临时文件时 SIGKILL。重开队列仅恢复完整事件，重传内容逐字节一致，确认后队列为空。TestDurableRetry、TestQueueCrashRecovery、TestPriorityReserveAndReplay 通过，另复跑 C02–C06 采集与 DNS 测试。日志 bin/linux-d01.log。go test ./...、go vet ./...、go build ./...、Linux amd64/arm64 构建通过。未执行硬断电，计数不变。
 - 2026-12-28 · D02（基于 824b62c）。独立 HTTPS 测试覆盖缺少证书、正确绑定、跨主机拒绝、撤销、更新客户端证书及损坏清单拒绝。go test ./...、go vet ./...、go build ./... 和 Linux 双架构 Agent 构建通过。未切换现场服务。
+- 2026-12-28 · D03（基于 9a24986）。同一采样区间跨时区重建事件 ID 一致，SQLite 重开平台后重复写入查询仍为一条、77 字节。双库测试缺少独立实例，跳过。go test ./...、go vet ./...、go build ./...、bash -n deploy/test-replay.sh、Linux amd64 服务端测试编译通过。

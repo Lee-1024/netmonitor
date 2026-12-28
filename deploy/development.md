@@ -38,3 +38,14 @@ pwsh -NoProfile -File deploy/test-linux.ps1 -Target root@your-test-host
 ```
 
 程序通过 OpenSSH 标准输入上传到独立临时目录，校验当前架构文件后运行，退出时删除测试文件。密码由 OpenSSH 在终端读取。日志写入本地 bin/linux-check.log。不会安装或重启服务。
+
+### 独立双库重放
+
+在有 Docker、Go、OpenSSL 及本地 PostgreSQL 和 ClickHouse 镜像的 Linux 环境，从仓库根目录运行以下命令。默认镜像为 postgres:16 和 clickhouse/clickhouse-server:25.8，可用 PG_IMAGE、CH_IMAGE 指定已有镜像。脚本不自动拉取镜像。
+
+```sh
+go test -c -o bin/server.test ./internal/server
+bash deploy/test-replay.sh ./bin/server.test
+```
+
+脚本只向本机随机端口发布临时数据库，结束后清理本次容器及匿名卷。测试模拟 PostgreSQL 已分配标识、ClickHouse 已提交但确认丢失两种状态，重开后重复写入，要求查询只返回一条 77 字节的流量桶。手动提供 NETMONITOR_TEST_POSTGRES_DSN 和 NETMONITOR_TEST_CLICKHOUSE_DSN 时仅使用独立测试库，测试会建表和更新测试行。

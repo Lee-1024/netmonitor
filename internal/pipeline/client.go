@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -188,6 +189,15 @@ func (c *Client) Emit(v any) error {
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(raw, &fields) == nil {
 		_ = json.Unmarshal(fields["kind"], &kind)
+	}
+	// 一个主机在同一采样区间只产生一个全网卡桶。重建入队时沿用同一标识。
+	if kind == "interface_traffic" {
+		var bounds struct{ From, To time.Time }
+		if json.Unmarshal(raw, &bounds) != nil || bounds.From.IsZero() || !bounds.To.After(bounds.From) {
+			return errors.New("无效的网卡流量区间")
+		}
+		digest := sha256.Sum256([]byte(kind + "|" + bounds.From.UTC().Format(time.RFC3339Nano) + "|" + bounds.To.UTC().Format(time.RFC3339Nano)))
+		copy(id[:], digest[:])
 	}
 	// 与服务端限额一致，拒绝不可上传的数据进入队头阻塞后续事件。
 	if len(raw) > 256*1024 || kind == "" || len(kind) > 64 {

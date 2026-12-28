@@ -76,3 +76,40 @@ func TestPriorityReserveAndReplay(t *testing.T) {
 		t.Fatal(kinds)
 	}
 }
+
+func TestStableBucketID(t *testing.T) {
+	dir := t.TempDir()
+	token := filepath.Join(dir, "token")
+	if err := os.WriteFile(token, []byte("test"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := New(Options{ServerURL: "https://example.com", TokenFile: token, SpoolDir: filepath.Join(dir, "queue")}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	for _, end := range []string{"2026-01-01T00:00:30Z", "2026-01-01T08:00:30+08:00", "2026-01-01T00:01:00Z"} {
+		if err = c.Emit(map[string]string{"kind": "interface_traffic", "from": "2026-01-01T00:00:00Z", "to": end}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := filepath.Glob(filepath.Join(c.opts.SpoolDir, "*.json"))
+	if err != nil || len(files) != 3 {
+		t.Fatal(files, err)
+	}
+	var ids []string
+	for _, name := range files {
+		raw, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var batch struct{ Events []struct{ ID string } }
+		if err = json.Unmarshal(raw, &batch); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, batch.Events[0].ID)
+	}
+	if ids[0] != ids[1] || ids[0] == ids[2] {
+		t.Fatal(ids)
+	}
+}
