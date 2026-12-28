@@ -30,6 +30,8 @@ $env:GOOS = 'linux'
 foreach ($arch in 'amd64','arm64') {
     $env:GOARCH = $arch
     go test -c -o "bin/collector-$arch.test" ./internal/collector
+    if ($LASTEXITCODE) { throw 'collector build failed' }
+    go test -c -o "bin/pipeline-$arch.test" ./internal/pipeline
     if ($LASTEXITCODE) { throw 'test build failed' }
 }
 pwsh -NoProfile -File deploy/test-linux.ps1 -Target root@your-test-host

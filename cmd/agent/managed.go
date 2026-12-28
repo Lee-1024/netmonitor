@@ -184,6 +184,8 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 			meta["queued_events"] = queue.Events
 			meta["queue_bytes"] = queue.Bytes
 			meta["queue_limit_bytes"] = queue.Limit
+			meta["queue_priority_drops"] = queue.PriorityDrops
+			meta["queue_regular_drops"] = queue.RegularDrops
 			meta["tcp_state_lost_samples"] = loss.TCPState.Load()
 			meta["udp_flow_overflow_datagrams"] = loss.UDPFlowOverflow.Load()
 			if dnsActive.Load() && loss.UDPSocketStatsAvailable.Load() {

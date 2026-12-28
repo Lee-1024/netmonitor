@@ -30,15 +30,16 @@ type Options struct {
 	AllowInsecure                                                       bool
 }
 type Client struct {
-	queuedBytes  int64
-	queuedEvents int
-	opts         Options
-	token        string
-	http         *http.Client
-	mu           sync.Mutex
-	closed       bool
-	logger       *slog.Logger
-	unlock       func() error
+	capacityDrops [2]uint64
+	queuedBytes   int64
+	queuedEvents  int
+	opts          Options
+	token         string
+	http          *http.Client
+	mu            sync.Mutex
+	closed        bool
+	logger        *slog.Logger
+	unlock        func() error
 }
 
 func (c *Client) FetchAgentConfig(ctx context.Context) (AgentConfig, error) {
@@ -124,6 +125,14 @@ func New(o Options, l *slog.Logger) (*Client, error) {
 		return nil, err
 	}
 	for _, entry := range entries {
+		// 持有独占锁后才清理崩溃遗留的临时写入。已重命名的队列文件始终保留。
+		if entry.Type().IsRegular() && isQueueTemp(entry.Name()) {
+			if err := os.Remove(filepath.Join(o.SpoolDir, entry.Name())); err != nil {
+				_ = unlock()
+				return nil, err
+			}
+			continue
+		}
 		if entry.Name() == ".lock" {
 			continue
 		}
@@ -179,8 +188,14 @@ func (c *Client) Emit(v any) error {
 	if len(b) > 1<<20 {
 		return errors.New("event exceeds upload limit")
 	}
-	if c.queuedBytes+int64(len(b)) > c.opts.MaxSpoolBytes {
-		return fmt.Errorf("%w: limit=%d", ErrCapacity, c.opts.MaxSpoolBytes)
+	priority := queuePriority(kind)
+	limit := c.opts.MaxSpoolBytes
+	if priority == 1 {
+		limit -= limit / 10
+	}
+	if int64(len(b)) > limit-c.queuedBytes {
+		c.capacityDrops[priority]++
+		return fmt.Errorf("%w: limit=%d", ErrCapacity, limit)
 	}
 	// 先同步临时文件，再原子重命名，确认接收之前不删除数据。
 	f, e := os.CreateTemp(c.opts.SpoolDir, ".pending-")
@@ -202,7 +217,7 @@ func (c *Client) Emit(v any) error {
 	if ce != nil {
 		return ce
 	}
-	if e = os.Rename(name, filepath.Join(c.opts.SpoolDir, fmt.Sprintf("%020d-%s.json", time.Now().UnixNano(), hex.EncodeToString(id[:])))); e != nil {
+	if e = os.Rename(name, filepath.Join(c.opts.SpoolDir, fmt.Sprintf("p%d-%020d-%s.json", priority, time.Now().UnixNano(), hex.EncodeToString(id[:])))); e != nil {
 		return e
 	}
 	c.queuedEvents++
@@ -296,7 +311,7 @@ func (c *Client) send(ctx context.Context) error {
 	if e != nil {
 		return e
 	}
-	sort.Strings(es)
+	sort.SliceStable(es, func(i, j int) bool { return queueRank(es[i]) < queueRank(es[j]) })
 	for len(es) > 0 {
 		// 保留磁盘文件和事件 ID，直到服务端确认整个批次。
 		var batch struct {
@@ -392,13 +407,14 @@ func (c *Client) sendStatus(ctx context.Context, status string, metadata any) er
 }
 
 type QueueStats struct {
-	Events       int
-	Bytes, Limit int64
+	PriorityDrops, RegularDrops uint64
+	Events                      int
+	Bytes, Limit                int64
 }
 
 // QueueStats 返回与入队容量检查口径一致的快照，包含队列元数据开销。
 func (c *Client) QueueStats() QueueStats {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return QueueStats{Events: c.queuedEvents, Bytes: c.queuedBytes, Limit: c.opts.MaxSpoolBytes}
+	return QueueStats{PriorityDrops: c.capacityDrops[0], RegularDrops: c.capacityDrops[1], Events: c.queuedEvents, Bytes: c.queuedBytes, Limit: c.opts.MaxSpoolBytes}
 }
