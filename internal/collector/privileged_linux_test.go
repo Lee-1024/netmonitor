@@ -15,6 +15,15 @@ func TestPrivilegedProcessLifecycle(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
+	ctx = WithProcessIdentity(ctx, os.DirFS("/proc"), "privileged-test")
+	lookup, ok := ctx.Value(processIdentityKey{}).(processIdentityLookup)
+	if !ok {
+		t.Fatal("missing boot ID")
+	}
+	parent, ok := lookup.read(uint32(os.Getpid()))
+	if !ok {
+		t.Fatal("missing test process")
+	}
 	events := make(chan ProcessEvent, 128)
 	done := make(chan error, 1)
 	go func() {
@@ -30,7 +39,7 @@ func TestPrivilegedProcessLifecycle(t *testing.T) {
 	}()
 	tick := time.NewTicker(200 * time.Millisecond)
 	defer tick.Stop()
-	seen := map[uint32]map[string]bool{}
+	seen := map[uint32]map[string]string{}
 	for {
 		select {
 		case err := <-done:
@@ -42,11 +51,14 @@ func TestPrivilegedProcessLifecycle(t *testing.T) {
 			if err := cmd.Run(); err != nil {
 				t.Fatal(err)
 			}
-			seen[uint32(cmd.Process.Pid)] = map[string]bool{}
+			seen[uint32(cmd.Process.Pid)] = map[string]string{}
 		case e := <-events:
 			if pair := seen[e.PID]; pair != nil && e.PID == e.TID {
-				pair[e.Kind] = true
-				if pair["exec"] && pair["thread_exit"] {
+				if e.ProcessKey == "" || e.ParentKey != parent.ProcessKey {
+					t.Fatalf("invalid process identity: %+v", e)
+				}
+				pair[e.Kind] = e.ProcessKey
+				if pair["exec"] != "" && pair["exec"] == pair["process_exit"] {
 					cancel()
 					if err := <-done; err != nil {
 						t.Fatal(err)

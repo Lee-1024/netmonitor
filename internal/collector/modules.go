@@ -23,6 +23,7 @@ type Modules struct {
 type modulesKey struct{}
 
 var moduleSpecs = map[string][2]string{
+	"process":    {"sched/sched_process_exec + sched_process_exit", "进程执行、退出或身份关联不完整"},
 	"tcp_state":  {"tracepoint/sock/inet_sock_set_state", "无法生成 TCP 状态和关闭摘要，统一 TCP 采集停止"},
 	"tcp_accept": {"kretprobe/inet_csk_accept", "缺少接收进程证据，统一 TCP 采集停止"},
 	"tcp_bytes":  {"tcp_sock.bytes_sent/bytes_received", "关闭摘要无 TCP 字节数"},

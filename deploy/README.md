@@ -95,3 +95,9 @@ curl -4 --http1.1 --noproxy '*' -sS -o /dev/null -w 'HTTP %{http_code}\n' http:/
 主机详情的 capabilities.ebpf 是启动时的基础能力检查。capabilities.modules 单独记录 tcp_state、tcp_accept、tcp_bytes 和 packet 的实际状态、挂载目标、原因及影响。active 表示挂载或初始化完成，不能据此推断无丢包。blocked 表示依赖模块未就绪。permission_denied、unsupported、failed 分别表示权限不足、缺少支持和其他运行错误。
 
 受管采集异常退出会在释放资源后尝试上报 stopped，最多等待 3 秒。送达后主机立即显示离线。网络不可用时仍按末次心跳时间判定。
+
+### 进程生命周期
+
+Linux 受管 Agent 先尝试挂载执行和退出探针，再遍历 /proc 生成 process_snapshot。两路记录可能交错，按 process_key 关联，沿 parent_key 查找父进程。parent_pid 单独出现时不能据此拼接历史进程。快照仅包含遍历时仍可读取的进程。
+
+exec 表示执行程序。内核报告线程组已无存活线程时记录 process_exit，其余退出记录为 thread_exit。内核字段不足时身份可能缺失，不能将缺失推断为进程仍在运行。探针不可用时仍尝试发送启动快照。通过 Linux privileged collector 作业验证 /bin/true 的执行、退出及父进程身份。

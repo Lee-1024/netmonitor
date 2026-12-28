@@ -68,6 +68,24 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 			return err
 		})
 	}
+	processDone := make(chan struct{})
+	go func() {
+		defer close(processDone)
+		if runtime.GOOS != "linux" {
+			return
+		}
+		err := collector.WatchProcessLifecycle(ctx, logger, func(event any) error {
+			err := client.Emit(event)
+			if errors.Is(err, pipeline.ErrCapacity) {
+				dropped.Add(1)
+				return nil
+			}
+			return err
+		})
+		if err != nil && ctx.Err() == nil {
+			logger.Warn("进程事件采集停止", "error", err)
+		}
+	}()
 	dnsDone := make(chan struct{})
 	go func() {
 		defer close(dnsDone)
@@ -226,6 +244,7 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 	first := <-results
 	cancel()
 	<-dnsDone
+	<-processDone
 	for i := 0; i < 3; i++ {
 		err := <-results
 		if first == nil && !errors.Is(err, context.Canceled) {
