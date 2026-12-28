@@ -1,0 +1,41 @@
+syntax = "proto3";
+package netmonitor.v1;
+option go_package = "netmonitor/api/v1;v1";
+
+message Manifest {
+  string id = 1;
+  string host_id = 2;
+  string version = 3;
+  string os = 4;
+  string arch = 5;
+  string url = 6;
+  string sha256 = 7;
+  string signature = 8;
+}
+message CreateUpgrade {
+  string host_id = 1;
+  string version = 2;
+}
+message Upgrade {
+  string id = 1;
+  string host_id = 2;
+  string version = 3;
+  string status = 4;
+  string message = 5;
+  string updated_at = 6;
+}
+message UpgradeReport {
+  string status = 1;
+  string message = 2;
+}
+message AgentConfig {
+  int32 version = 1;
+  HTTPConfig http = 2;
+}
+message HTTPConfig {
+  bool enabled = 1;
+  repeated uint32 parse_ports = 2;
+  uint32 max_connections = 3;
+  uint32 max_header_bytes = 4;
+  uint32 timeout_seconds = 5;
+}

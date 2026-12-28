@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"netmonitor/api/v1"
 	"strconv"
 	"strings"
 	"time"
@@ -45,7 +46,7 @@ func (p *Platform) ingest(w http.ResponseWriter, r *http.Request) {
 		p.failure(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]int{"accepted": len(batch.Events)})
+	writeJSON(w, 200, &v1.BatchAck{Accepted: int32(len(batch.Events))})
 }
 
 // events 使用参数化查询和 seq 游标；当前 q 仅在受限窗口扫描，避免无限请求。

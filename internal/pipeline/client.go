@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"netmonitor/api/v1"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -266,10 +267,8 @@ func (c *Client) post(ctx context.Context, path string, b []byte, expected int) 
 		return fmt.Errorf("server HTTP %d", r.StatusCode)
 	}
 	if expected > 0 {
-		var a struct {
-			Accepted int `json:"accepted"`
-		}
-		if json.Unmarshal(data, &a) != nil || a.Accepted != expected {
+		var a v1.BatchAck
+		if json.Unmarshal(data, &a) != nil || int(a.Accepted) != expected {
 			return errors.New("invalid acknowledgement")
 		}
 	}

@@ -1,0 +1,369 @@
+openapi: 3.0.3
+info: {title: Netmonitor HTTP API, version: 1.0.0}
+security:
+  - admin: []
+  - session: []
+paths:
+  /healthz:
+    get:
+      security: []
+      responses:
+        '200':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/Health'}}}
+        default: {description: Request failed}
+  /readyz:
+    get:
+      security: []
+      responses:
+        '200':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/Health'}}}
+        '503': {description: Not ready}
+        default: {description: Request failed}
+  /api/v1/session:
+    get:
+      security: []
+      responses:
+        '200':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/Session'}}}
+        default: {description: Request failed}
+  /api/v1/login:
+    post:
+      security: []
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/Credentials'}}}
+      responses:
+        '200':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/Username'}}}
+        default: {description: Request failed}
+  /api/v1/logout:
+    post:
+      security: []
+      responses:
+        '204':
+          description: Success
+        default: {description: Request failed}
+  /api/v1/users:
+    get:
+      responses:
+        '200':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/List'}}}
+        default: {description: Request failed}
+    post:
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/Credentials'}}}
+      responses:
+        '201':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/Username'}}}
+        default: {description: Request failed}
+  /api/v1/agent/events:
+    post:
+      security: [{agent: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/EventBatch'}}}
+      responses:
+        '200':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/BatchAck'}}}
+        default: {description: Request failed}
+  /api/v1/agent/heartbeat:
+    post:
+      security: [{agent: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/Heartbeat'}}}
+      responses:
+        '200':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/OK'}}}
+        default: {description: Request failed}
+  /api/v1/events:
+    get:
+      parameters:
+        - {name: host_id, in: query, required: false, schema: {type: string}}
+        - {name: kind, in: query, required: false, schema: {type: string}}
+        - {name: state, in: query, required: false, schema: {type: string}}
+        - {name: q, in: query, required: false, schema: {type: string}}
+        - {name: before, in: query, required: false, schema: {type: string}}
+        - {name: from, in: query, required: false, schema: {type: string}}
+        - {name: to, in: query, required: false, schema: {type: string}}
+        - {name: request_id, in: query, required: false, schema: {type: string}}
+        - {name: http_status, in: query, required: false, schema: {type: string}}
+        - {name: local_port, in: query, required: false, schema: {type: string}}
+        - {name: remote_port, in: query, required: false, schema: {type: string}}
+        - {name: dns_domain, in: query, required: false, schema: {type: string}}
+        - {name: dns_phase, in: query, required: false, schema: {type: string}}
+        - {name: dns_match, in: query, required: false, schema: {type: string}}
+        - {name: direction, in: query, required: false, schema: {type: string}}
+        - {name: process, in: query, required: false, schema: {type: string}}
+        - {name: tcp_outcome, in: query, required: false, schema: {type: string}}
+        - {name: process_key, in: query, required: false, schema: {type: string}}
+        - {name: udp_direction, in: query, required: false, schema: {type: string}}
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 500}}
+      responses:
+        '200':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/EventPage'}}}
+        default: {description: Request failed}
+  /api/v1/connection-trends:
+    get:
+      parameters:
+        - {name: host_id, in: query, required: false, schema: {type: string}}
+        - {name: window_hours, in: query, required: false, schema: {type: string}}
+      responses:
+        '200':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/Object'}}}
+        default: {description: Request failed}
+  /api/v1/hosts:
+    get:
+      responses:
+        '200':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/List'}}}
+        default: {description: Request failed}
+  /api/v1/agent/config:
+    get:
+      security: [{agent: []}]
+      responses:
+        '200':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/AgentConfig'}}}
+        '204': {description: No policy}
+        default: {description: Request failed}
+  /api/v1/agent-config:
+    get:
+      parameters:
+        - {name: host_id, in: query, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/AgentConfig'}}}
+        default: {description: Request failed}
+    put:
+      parameters:
+        - {name: host_id, in: query, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/AgentConfig'}}}
+      responses:
+        '200':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/AgentConfig'}}}
+        default: {description: Request failed}
+  /api/v1/stats:
+    get:
+      responses:
+        '200':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/Object'}}}
+        default: {description: Request failed}
+  /api/v1/releases:
+    get:
+      responses:
+        '200':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/Releases'}}}
+        default: {description: Request failed}
+    post:
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/Manifest'}}}
+      responses:
+        '201':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/Manifest'}}}
+        default: {description: Request failed}
+  /api/v1/upgrades:
+    get:
+      responses:
+        '200':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/Upgrades'}}}
+        default: {description: Request failed}
+    post:
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/CreateUpgrade'}}}
+      responses:
+        '201':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/Upgrade'}}}
+        default: {description: Request failed}
+  /api/v1/agent/upgrades:
+    get:
+      security: [{agent: []}]
+      parameters:
+        - {name: host_id, in: query, required: false, schema: {type: string}}
+      responses:
+        '200':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/Poll'}}}
+        default: {description: Request failed}
+  /api/v1/agent/upgrades/{id}/status:
+    post:
+      security: [{agent: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/UpgradeReport'}}}
+      responses:
+        '200':
+          description: Success
+          content: {application/json: {schema: {$ref: '#/components/schemas/OK'}}}
+        default: {description: Request failed}
+components:
+  securitySchemes:
+    admin: {type: http, scheme: bearer}
+    agent: {type: http, scheme: bearer}
+    session: {type: apiKey, in: cookie, name: netmonitor_session}
+  schemas:
+    Object: {type: object, additionalProperties: true}
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string}
+    Session:
+      type: object
+      required: [accounts, username]
+      properties:
+        accounts: {type: boolean}
+        username: {type: string}
+    Username:
+      type: object
+      required: [username]
+      properties:
+        username: {type: string}
+    Credentials:
+      type: object
+      required: [username, password]
+      properties:
+        username: {type: string}
+        password: {type: string}
+    List:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {}}
+    Event:
+      type: object
+      required: [id, kind, payload]
+      properties:
+        id: {type: string}
+        kind: {type: string}
+        payload: {}
+        observed_at: {type: string}
+    EventBatch:
+      type: object
+      required: [events]
+      properties:
+        events: {type: array, minItems: 1, maxItems: 100, items: {$ref: '#/components/schemas/Event'}}
+    BatchAck:
+      type: object
+      required: [accepted]
+      properties:
+        accepted: {type: integer}
+    Heartbeat:
+      type: object
+      required: [version, os, arch, kernel, status, capabilities]
+      properties:
+        version: {type: string}
+        os: {type: string}
+        arch: {type: string}
+        kernel: {type: string}
+        status: {type: string}
+        capabilities: {$ref: '#/components/schemas/Object'}
+    OK:
+      type: object
+      required: [ok]
+      properties:
+        ok: {type: boolean}
+    StoredEvent:
+      type: object
+      required: [id, host_id, kind, received_at, payload]
+      properties:
+        id: {type: string}
+        host_id: {type: string}
+        kind: {type: string}
+        received_at: {type: string}
+        payload: {}
+    EventPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/StoredEvent'}}
+        next_cursor: {type: string}
+    AgentConfig:
+      type: object
+      required: [version, http]
+      properties:
+        version: {type: integer}
+        http: {$ref: '#/components/schemas/HTTPConfig'}
+    HTTPConfig:
+      type: object
+      required: [enabled, parse_ports, max_connections, max_header_bytes, timeout_seconds]
+      properties:
+        enabled: {type: boolean}
+        parse_ports: {type: array, items: {type: integer}}
+        max_connections: {type: integer}
+        max_header_bytes: {type: integer}
+        timeout_seconds: {type: integer}
+    Manifest:
+      type: object
+      required: [version, os, arch, sha256, signature]
+      properties:
+        id: {type: string}
+        host_id: {type: string}
+        version: {type: string}
+        os: {type: string}
+        arch: {type: string}
+        url: {type: string}
+        sha256: {type: string}
+        signature: {type: string}
+    Releases:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Manifest'}}
+    CreateUpgrade:
+      type: object
+      required: [host_id, version]
+      properties:
+        host_id: {type: string}
+        version: {type: string}
+    Upgrade:
+      type: object
+      required: [id, host_id, version, status, message, updated_at]
+      properties:
+        id: {type: string}
+        host_id: {type: string}
+        version: {type: string}
+        status: {type: string}
+        message: {type: string}
+        updated_at: {type: string}
+    Upgrades:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Upgrade'}}
+    Poll:
+      type: object
+      required: [item]
+      properties:
+        item: {type: object, nullable: true, description: 'Manifest or null'}
+    UpgradeReport:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string}
+        message: {type: string}

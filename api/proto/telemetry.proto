@@ -1,0 +1,27 @@
+syntax = "proto3";
+package netmonitor.v1;
+option go_package = "netmonitor/api/v1;v1";
+
+import "google/protobuf/struct.proto";
+
+message Event {
+  string id = 1;
+  string kind = 2;
+  google.protobuf.Value payload = 3;
+  string observed_at = 4;
+}
+message EventBatch { repeated Event events = 1; }
+message BatchAck { int32 accepted = 1; }
+message Health { string status = 1; }
+message Heartbeat {
+  string version = 1;
+  string os = 2;
+  string arch = 3;
+  string kernel = 4;
+  string status = 5;
+  google.protobuf.Struct capabilities = 6;
+}
+message EventPage {
+  repeated google.protobuf.Struct items = 1;
+  string next_cursor = 2;
+}

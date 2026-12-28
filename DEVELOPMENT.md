@@ -1,8 +1,8 @@
 # Netmonitor 开发与验收台账
 
-核对日期 2026-12-25，仓库代码基线 `4f133f3`。按 2026-12-04 系统设计第 4–9、12 节及本地 docs/development 下的 roadmap.md、acceptance.md 编号核对。原 docs 目录被 Git 忽略，本表保留编号及验收条件，随代码提交。
+核对日期 2026-12-28，仓库代码基线 `256fe20`。按 2026-12-04 系统设计第 4–9、12 节及本地 docs/development 下的 roadmap.md、acceptance.md 编号核对。原 docs 目录被 Git 忽略，本表保留编号及验收条件，随代码提交。
 
-**阶段一仍在开发，尚未通过发布验收。** 37 个工作包中 3 项完成、28 项部分完成、6 项待开发。工作包大小不同，数量不能换算为完成百分比。完成按整个工作包判定，部分完成表示已有实现或验证入口，待开发表示未找到对应实现。
+**阶段一仍在开发，尚未通过发布验收。** 37 个工作包中 4 项完成、27 项部分完成、6 项待开发。工作包大小不同，数量不能换算为完成百分比。完成按整个工作包判定，部分完成表示已有实现或验证入口，待开发表示未找到对应实现。
 
 ## 下一轮优先复查
 
@@ -17,7 +17,7 @@
 | F01 | 建立 Go 工程与进程身份键 | 完成 | 206d01f 进程键与重用测试 | — |
 | F02 | 建立事件信封与校验 | 完成 | 206d01f 信封与校验测试 | 端到端传输另见 F04 |
 | F03 | 固定开发工具链与工程入口 | 完成 | [独立开发入口](deploy/development.md)、TestDevelopmentLifecycle、Compose CI | 容器运行结果待 CI 确认 |
-| F04 | 定义传输与管理契约 | 部分完成 | internal/pipeline、internal/server 已有 HTTP 接口 | 补齐版本化协议、OpenAPI 和类型生成 |
+| F04 | 定义传输与管理契约 | 完成 | [v1 契约](api/README.md)、TestContract、生成漂移 CI | — |
 | F05 | 增加持续检查 | 部分完成 | .github/workflows/check.yml 有 Go、race、构建和脚本检查 | 补前端自动测试与特权测试流水线 |
 | C01 | 能力探测与模块状态 | 部分完成 | internal/collector/features_linux.go、environment.go | 按模块汇报真实挂载结果和降级影响 |
 | C02 | 进程生命周期 | 部分完成 | 37e3e99 身份键和快照归属 | 补全启动、退出、父进程链与受管接入 |
@@ -106,4 +106,5 @@
 - 5e13ece · P01/P04。JSON 详情改为可折叠结构树，HTTP 请求详情支持复制 request_id，前端构建通过。
 
 - 0cc85c0、2f996aa、ffe9a64、52c0229、db92375 · P01/P04。复制兼容修复、浏览器剪贴板扩展、HTTP 分析自动刷新、筛选栏单行布局和请求 ID 列均已提交并通过前端构建。中断期间没有未提交改动，工作区保持干净。浏览器实机交互、扩展安装和 Linux 抓包仍待验收。
-- 2026-12-25 · F03（基于 0e13cb1）。Go 1.26.5、Node 22.14.0。npm run build、go build ./cmd/server、go test ./internal/server -run TestDevelopmentLifecycle 通过，真实 SQLite 服务探活、就绪、取消退出正常。沿用 Vite，本机无 Docker。
+- 2026-12-28 · F03（基于 0e13cb1）。Go 1.26.5、Node 22.14.0。npm run build、go build ./cmd/server、go test ./internal/server -run TestDevelopmentLifecycle 通过，真实 SQLite 服务探活、就绪、取消退出正常。沿用 Vite，本机无 Docker。
+- 2026-12-28 · F04（基于 256fe20）。Buf 重复生成哈希一致，go test ./...、go vet ./...、go build ./... 通过。线上保留 HTTP JSON，收发两端共用生成的批次确认类型。
