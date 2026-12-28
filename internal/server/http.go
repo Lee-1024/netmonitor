@@ -3,6 +3,7 @@ package server
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"log/slog"
 	"net"
@@ -32,20 +33,20 @@ func NewHandler(logger *slog.Logger) http.Handler {
 
 // Run 负责监听及优雅退出。取消上下文后停止接收新请求，最多等待十秒。
 func Run(ctx context.Context, address string, logger *slog.Logger) error {
-	return RunHandler(ctx, address, logger, NewHandler(logger), "", "")
+	return RunHandler(ctx, address, logger, NewHandler(logger), "", "", nil)
 }
 
 // RunHandler 共用优雅退出逻辑，TLS 证书配置由启动层验证。
-func RunHandler(ctx context.Context, address string, logger *slog.Logger, handler http.Handler, cert, key string) error {
+func RunHandler(ctx context.Context, address string, logger *slog.Logger, handler http.Handler, cert, key string, tlsConfig *tls.Config) error {
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		return err
 	}
-	return serveListener(ctx, listener, logger, handler, cert, key)
+	return serveListener(ctx, listener, logger, handler, cert, key, tlsConfig)
 }
 
-func serveListener(ctx context.Context, listener net.Listener, logger *slog.Logger, handler http.Handler, cert, key string) error {
-	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
+func serveListener(ctx context.Context, listener net.Listener, logger *slog.Logger, handler http.Handler, cert, key string, tlsConfig *tls.Config) error {
+	srv := &http.Server{TLSConfig: tlsConfig, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
 	done := make(chan error, 1)
 	go func() {
 		if cert != "" {

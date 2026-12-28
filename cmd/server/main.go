@@ -33,7 +33,12 @@ func run() int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	platform, err := openPlatform(cfg, logger)
+	trust, err := server.LoadAgentTrust(cfg.AgentClientCA, cfg.AgentCertPins)
+	if err != nil {
+		logger.Error("加载 Agent 证书策略失败", "error", err)
+		return 1
+	}
+	platform, err := openPlatform(cfg, logger, trust)
 	if err != nil {
 		logger.Error("初始化管理平台失败", "error", err)
 		return 1
@@ -46,7 +51,7 @@ func run() int {
 		defer platform.Close()
 		handler = platform.Handler()
 	}
-	if err := server.RunHandler(ctx, cfg.Listen, logger, handler, cfg.TLSCert, cfg.TLSKey); err != nil {
+	if err := server.RunHandler(ctx, cfg.Listen, logger, handler, cfg.TLSCert, cfg.TLSKey, trust.TLSConfig()); err != nil {
 		logger.Error("中央服务运行失败", "error", err)
 		return 1
 	}

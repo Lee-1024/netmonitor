@@ -20,6 +20,7 @@ import (
 
 // PlatformOptions 是单机试用后端配置；凭据从文件读取，不能写入日志。
 type PlatformOptions struct {
+	AgentTrust                                                                                         *AgentTrust
 	PostgresMaxOpen, PostgresMaxIdle, PostgresLifetimeMinutes                                          int
 	ClickHouseMaxOpen, ClickHouseMaxIdle, ClickHouseDialSeconds, ClickHouseWriteSeconds, RetentionDays int
 	Accounts, SecureCookie                                                                             bool
@@ -207,6 +208,10 @@ func (p *Platform) Handler() http.Handler {
 		}
 		if (agentRoute && host == "") || (!agentRoute && !admin) {
 			writeJSON(w, 401, map[string]string{"error": "身份凭据无效或无权访问"})
+			return
+		}
+		if agentRoute && !p.opts.AgentTrust.allows(r.TLS, host) {
+			writeJSON(w, 403, map[string]string{"error": "客户端证书无效或未绑定该主机"})
 			return
 		}
 		if agentRoute && r.Header.Get("X-Netmonitor-Host-ID") != "" && r.Header.Get("X-Netmonitor-Host-ID") != host {

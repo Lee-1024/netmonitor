@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"netmonitor/api/v1"
+	"netmonitor/internal/transport"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -25,6 +26,7 @@ import (
 var ErrCapacity = errors.New("spool capacity exceeded")
 
 type Options struct {
+	ClientCert, ClientKey                                               string
 	ServerURL, HostID, TokenFile, SpoolDir, ConfigFile, Version, Kernel string
 	MaxSpoolBytes                                                       int64
 	AllowInsecure                                                       bool
@@ -49,6 +51,9 @@ func (c *Client) FetchAgentConfig(ctx context.Context) (AgentConfig, error) {
 		return cfg, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
+	if c.opts.HostID != "" {
+		req.Header.Set("X-Netmonitor-Host-ID", c.opts.HostID)
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return cfg, err
@@ -74,6 +79,13 @@ func New(o Options, l *slog.Logger) (*Client, error) {
 	u, e := url.Parse(o.ServerURL)
 	if e != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "https" && !(o.AllowInsecure && u.Scheme == "http")) {
 		return nil, errors.New("invalid server URL: HTTPS required")
+	}
+	if u.Scheme != "https" && (o.ClientCert != "" || o.ClientKey != "") {
+		return nil, errors.New("双向 TLS 需要 HTTPS")
+	}
+	tr, e := transport.AgentTransport(o.ClientCert, o.ClientKey)
+	if e != nil {
+		return nil, e
 	}
 	b, e := os.ReadFile(o.TokenFile)
 	if e != nil {
@@ -146,7 +158,7 @@ func New(o Options, l *slog.Logger) (*Client, error) {
 		}
 		c.queuedBytes += info.Size()
 	}
-	c.http = &http.Client{Timeout: 45 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}
+	c.http = &http.Client{Transport: tr, Timeout: 45 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}
 	return c, nil
 }
 func (c *Client) Close() error {

@@ -24,6 +24,8 @@ func run() int {
 	managed := fs.Bool("run", false, "持续采集并通过持久队列上传管理平台")
 	serverURL := fs.String("server", "", "管理平台 HTTPS 地址")
 	hostID := fs.String("host-id", "", "已注册主机标识")
+	clientCert := fs.String("client-cert", "", "客户端证书链 PEM")
+	clientKey := fs.String("client-key", "", "客户端私钥 PEM")
 	tokenFile := fs.String("token-file", "", "该主机令牌文件")
 	spoolDir := fs.String("spool-dir", "data/spool", "持久队列目录")
 	configFile := fs.String("config", "data/agent.json", "Agent 持久化配置文件")
@@ -76,7 +78,7 @@ func run() int {
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		if err := runManaged(ctx, logger, pipeline.Options{ServerURL: *serverURL, HostID: *hostID, TokenFile: *tokenFile, SpoolDir: *spoolDir, ConfigFile: *configFile, AllowInsecure: *allowInsecure}); err != nil {
+		if err := runManaged(ctx, logger, pipeline.Options{ClientCert: *clientCert, ClientKey: *clientKey, ServerURL: *serverURL, HostID: *hostID, TokenFile: *tokenFile, SpoolDir: *spoolDir, ConfigFile: *configFile, AllowInsecure: *allowInsecure}); err != nil {
 			logger.Error("托管采集退出", "error", err)
 			return 1
 		}

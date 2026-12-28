@@ -109,3 +109,15 @@ interface_traffic 记录两次心跳采样间的网卡字节和包数差值，�
 明文 DNS 同时观察 UDP 和 TCP 53。TCP 需看到握手，最多保留 256 个方向流，空闲 30 秒清理，缺段时放弃当前方向。主机 dns_query_timeouts 统计未在 10 秒内观测到匹配响应的 A/AAAA 查询，可能包含抓包遗漏。域名候选的 transport 标明协议，source 区分匹配查询与本地 stub，confidence 区分客户端地址、仅主机级别或共享地址。候选不能证明应用实际访问了该域名。
 
 队列为 connection_summary、exec 和 process_exit 预留容量上限的 10%。优先事件可用全部剩余空间，普通事件在总占用达到 90% 时停止接纳。每次扫描先上传优先事件，不驱逐已落盘记录。queue_priority_drops 与 queue_regular_drops 分别表示本次运行因容量拒绝的两类事件数。Linux 重启时先取得队列锁，再清理未完成重命名的临时文件，完整事件保留至服务端确认。
+
+### Agent 双向 TLS
+
+默认保持既有令牌模式。启用时让 Agent 和 Updater 直接连接 Go HTTPS 监听器。服务端同时指定 `--tls-cert`、`--tls-key`、`--agent-client-ca` 和 `--agent-cert-pins`。客户端 CA 使用 PEM 格式。指纹清单为 JSON 对象，键为令牌绑定的主机 ID，值为允许的客户端叶证书 SHA-256 指纹数组。使用 64 个十六进制字符，不带冒号。同一指纹仅允许绑定一台主机。
+
+```sh
+openssl x509 -in client.pem -outform DER | openssl dgst -sha256
+```
+
+Agent 和 Updater 均添加 `--client-cert client.pem --client-key client.key`，保留原主机令牌，服务端证书仍须受客户端信任。证书需支持客户端认证。配置开启后，只有 Agent API 需要客户端证书，管理页面仍沿用原登录方式。终止 TLS 的代理不能代替原客户端连接。
+
+轮换时先原子替换指纹清单，允许新旧两个指纹，再更新客户端证书和私钥。确认新连接正常后移除旧指纹。服务端每次 Agent 请求重读清单，清单读取或解析失败会拒绝请求。撤销时移除对应指纹，保留其他主机条目。客户端每次新建控制连接加载密钥对，增加握手开销。更换客户端 CA 需重启服务端。

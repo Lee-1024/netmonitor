@@ -12,7 +12,7 @@ import (
 )
 
 // openPlatform 解析部署凭据并组装平台依赖。
-func openPlatform(cfg config.Server, logger *slog.Logger) (*server.Platform, error) {
+func openPlatform(cfg config.Server, logger *slog.Logger, trust *server.AgentTrust) (*server.Platform, error) {
 	if cfg.Credentials != "" || cfg.Accounts || len(cfg.AgentTokens) > 0 {
 		var credentials struct {
 			Admin  string            `json:"admin_token"`
@@ -60,7 +60,7 @@ func openPlatform(cfg config.Server, logger *slog.Logger) (*server.Platform, err
 		if cfg.ClickHouseDSN == "" {
 			cfg.ClickHouseDSN = os.Getenv("NETMONITOR_CLICKHOUSE_DSN")
 		}
-		platform, err := server.OpenPlatform(server.PlatformOptions{PostgresMaxOpen: cfg.Postgres.MaxOpen, PostgresMaxIdle: cfg.Postgres.MaxIdle, PostgresLifetimeMinutes: cfg.Postgres.LifetimeMinutes, ClickHouseMaxOpen: cfg.ClickHouse.MaxOpen, ClickHouseMaxIdle: cfg.ClickHouse.MaxIdle, ClickHouseDialSeconds: cfg.ClickHouse.DialSeconds, ClickHouseWriteSeconds: cfg.ClickHouse.WriteSeconds, RetentionDays: cfg.ClickHouse.RetentionDays, Accounts: cfg.Accounts, SecureCookie: cfg.SecureCookie || cfg.TLSCert != "", BootstrapPassword: password, PostgresDSN: cfg.PostgresDSN, ClickHouseDSN: cfg.ClickHouseDSN, DBPath: cfg.DBPath, AdminToken: credentials.Admin, AgentTokens: credentials.Agents, MaxEvents: cfg.MaxEvents, WebDir: cfg.WebDir, ArtifactDir: cfg.ArtifactDir}, logger)
+		platform, err := server.OpenPlatform(server.PlatformOptions{AgentTrust: trust, PostgresMaxOpen: cfg.Postgres.MaxOpen, PostgresMaxIdle: cfg.Postgres.MaxIdle, PostgresLifetimeMinutes: cfg.Postgres.LifetimeMinutes, ClickHouseMaxOpen: cfg.ClickHouse.MaxOpen, ClickHouseMaxIdle: cfg.ClickHouse.MaxIdle, ClickHouseDialSeconds: cfg.ClickHouse.DialSeconds, ClickHouseWriteSeconds: cfg.ClickHouse.WriteSeconds, RetentionDays: cfg.ClickHouse.RetentionDays, Accounts: cfg.Accounts, SecureCookie: cfg.SecureCookie || cfg.TLSCert != "", BootstrapPassword: password, PostgresDSN: cfg.PostgresDSN, ClickHouseDSN: cfg.ClickHouseDSN, DBPath: cfg.DBPath, AdminToken: credentials.Admin, AgentTokens: credentials.Agents, MaxEvents: cfg.MaxEvents, WebDir: cfg.WebDir, ArtifactDir: cfg.ArtifactDir}, logger)
 		if err != nil {
 			return nil, fmt.Errorf("启动管理平台失败: %w", err)
 		}

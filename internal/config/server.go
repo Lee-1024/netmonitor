@@ -17,6 +17,8 @@ import (
 
 // Server 是中央服务的启动参数。默认仅监听本机，避免开发服务意外暴露。
 type Server struct {
+	AgentClientCA         string            `yaml:"agent_client_ca"`
+	AgentCertPins         string            `yaml:"agent_cert_pins"`
 	LocalAgentTokenOutput string            `json:"-" yaml:"-"`
 	Postgres              Postgres          `json:"-" yaml:"-"`
 	ClickHouse            ClickHouse        `json:"-" yaml:"-"`
@@ -53,6 +55,8 @@ func ParseServer(args []string) (Server, error) {
 	fs.StringVar(&c.Credentials, "credentials-file", "", "凭据 JSON 文件；指定后启用管理平台")
 	fs.StringVar(&c.WebDir, "web-dir", "web/dist", "前端静态资源目录")
 	fs.StringVar(&c.ArtifactDir, "artifact-dir", "artifacts", "已签名 Agent 二进制目录（只提供单文件下载）")
+	fs.StringVar(&c.AgentClientCA, "agent-client-ca", "", "Agent 客户端 CA 文件")
+	fs.StringVar(&c.AgentCertPins, "agent-cert-pins", "", "主机和客户端证书指纹绑定清单")
 	fs.StringVar(&c.TLSCert, "tls-cert", "", "HTTPS 证书文件")
 	fs.StringVar(&c.TLSKey, "tls-key", "", "HTTPS 私钥文件")
 	fs.IntVar(&c.MaxEvents, "max-events", 100000, "最多保留的事件数，试用后端容量限制")
@@ -91,6 +95,9 @@ func ParseServer(args []string) (Server, error) {
 	}
 	if fs.NArg() != 0 {
 		return c, fmt.Errorf("不支持位置参数")
+	}
+	if (c.AgentClientCA == "") != (c.AgentCertPins == "") || c.AgentClientCA != "" && c.TLSCert == "" {
+		return c, fmt.Errorf("Agent 双向 TLS 需要 HTTPS、客户端 CA 和证书指纹清单")
 	}
 	if (c.TLSCert == "") != (c.TLSKey == "") {
 		return c, fmt.Errorf("tls-cert 与 tls-key 必须同时指定")

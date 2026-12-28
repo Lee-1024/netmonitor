@@ -25,7 +25,7 @@ func TestDevelopmentLifecycle(t *testing.T) {
 	}
 	addr := listener.Addr().String()
 	done := make(chan error, 1)
-	go func() { done <- serveListener(ctx, listener, logger, p.Handler(), "", "") }()
+	go func() { done <- serveListener(ctx, listener, logger, p.Handler(), "", "", nil) }()
 	client := http.Client{Timeout: 3 * time.Second}
 	for _, path := range []string{"/healthz", "/readyz"} {
 		resp, err := client.Get("http://" + addr + path)

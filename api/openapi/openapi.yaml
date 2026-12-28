@@ -224,7 +224,7 @@ paths:
 components:
   securitySchemes:
     admin: {type: http, scheme: bearer}
-    agent: {type: http, scheme: bearer}
+    agent: {type: http, scheme: bearer, description: 'When agent-client-ca is configured the host also requires its registered TLS client certificate.'}
     session: {type: apiKey, in: cookie, name: netmonitor_session}
   schemas:
     Object: {type: object, additionalProperties: true}

@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"netmonitor/internal/logging"
+	"netmonitor/internal/transport"
 	"netmonitor/internal/updater"
 	"os"
 	"os/signal"
@@ -34,6 +35,8 @@ func main() {
 func run() error {
 	server := flag.String("server", "", "控制端地址")
 	host := flag.String("host-id", "", "主机标识")
+	clientCert := flag.String("client-cert", "", "客户端证书链 PEM")
+	clientKey := flag.String("client-key", "", "客户端私钥 PEM")
 	tokenFile := flag.String("token-file", "", "令牌文件")
 	keyFile := flag.String("public-key-file", "", "PKIX PEM 公钥")
 	dir := flag.String("install-dir", "/opt/netmonitor", "安装目录")
@@ -79,7 +82,14 @@ func run() error {
 	defer unlock()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	client := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return fmt.Errorf("控制端禁止重定向") }}
+	tr, err := transport.AgentTransport(*clientCert, *clientKey)
+	if err != nil {
+		return err
+	}
+	if *clientCert != "" && !strings.HasPrefix(*server, "https://") {
+		return fmt.Errorf("双向 TLS 需要 HTTPS")
+	}
+	client := &http.Client{Transport: tr, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return fmt.Errorf("控制端禁止重定向") }}
 	base := strings.TrimRight(*server, "/")
 	call := func(method, path string, v any, out any) error {
 		var b bytes.Buffer
@@ -93,6 +103,7 @@ func run() error {
 			return e
 		}
 		req.Header.Set("Authorization", "Bearer "+auth)
+		req.Header.Set("X-Netmonitor-Host-ID", *host)
 		req.Header.Set("Content-Type", "application/json")
 		res, e := client.Do(req)
 		if e != nil {
