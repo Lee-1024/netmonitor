@@ -11,6 +11,7 @@ message Manifest {
   string url = 6;
   string sha256 = 7;
   string signature = 8;
+  repeated string kernels = 9;
 }
 message CreateUpgrade {
   string host_id = 1;

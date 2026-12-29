@@ -14,20 +14,27 @@ import (
 
 // Manifest 是发布包和控制端共用的签名元数据。
 type Manifest struct {
-	ID        string `json:"id,omitempty"`
-	HostID    string `json:"host_id,omitempty"`
-	Version   string `json:"version"`
-	OS        string `json:"os"`
-	Arch      string `json:"arch"`
-	URL       string `json:"url,omitempty"`
-	SHA256    string `json:"sha256"`
-	Signature string `json:"signature"`
+	Kernels   []string `json:"kernels,omitempty"`
+	ID        string   `json:"id,omitempty"`
+	HostID    string   `json:"host_id,omitempty"`
+	Version   string   `json:"version"`
+	OS        string   `json:"os"`
+	Arch      string   `json:"arch"`
+	URL       string   `json:"url,omitempty"`
+	SHA256    string   `json:"sha256"`
+	Signature string   `json:"signature"`
 }
 
 func (m Manifest) Canonical() []byte {
+	if len(m.Kernels) > 0 {
+		return []byte("netmonitor-release-v2\n" + m.Version + "\n" + m.OS + "\n" + m.Arch + "\n" + m.SHA256 + "\n" + strings.Join(m.Kernels, ","))
+	}
 	return []byte(m.Version + "\n" + m.OS + "\n" + m.Arch + "\n" + m.SHA256)
 }
 func (m Manifest) Verify(key ed25519.PublicKey, osName, arch string) error {
+	if err := m.ValidatePlatform(); err != nil {
+		return err
+	}
 	if !regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$`).MatchString(m.Version) || m.Version == "." || m.Version == ".." {
 		return fmt.Errorf("版本路径无效")
 	}

@@ -40,7 +40,7 @@ func (p *Platform) importRelease(w http.ResponseWriter, r *http.Request) {
 	}
 	sig, err := base64.StdEncoding.DecodeString(m.Signature)
 	digest, derr := hex.DecodeString(m.SHA256)
-	if err != nil || len(sig) != 64 || derr != nil || len(digest) != 32 || m.Version == "" || len(m.Version) > 100 || m.OS != "linux" || (m.Arch != "amd64" && m.Arch != "arm64") || updater.ValidateURL(m.URL) != nil {
+	if err != nil || len(sig) != 64 || derr != nil || len(digest) != 32 || m.Version == "" || len(m.Version) > 100 || m.ValidatePlatform() != nil || updater.ValidateURL(m.URL) != nil {
 		writeJSON(w, 400, map[string]string{"error": "发布平台、签名、摘要或 URL 格式错误"})
 		return
 	}
@@ -132,11 +132,11 @@ func (p *Platform) createUpgrade(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var m updater.Manifest
-	var host struct{ OS, Arch string }
+	var host struct{ OS, Arch, Kernel string }
 	_ = json.Unmarshal([]byte(raw), &m)
 	_ = json.Unmarshal([]byte(meta), &host)
-	if m.OS != host.OS || m.Arch != host.Arch {
-		writeJSON(w, 409, map[string]string{"error": "版本与主机平台不匹配"})
+	if !m.Compatible(host.OS, host.Arch, host.Kernel) {
+		writeJSON(w, 409, map[string]string{"error": "版本与主机系统、架构或内核不匹配"})
 		return
 	}
 	var active int

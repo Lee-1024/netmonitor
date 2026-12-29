@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"netmonitor/internal/updater"
 	"os"
+	"strings"
 )
 
 func main() {
@@ -26,9 +27,26 @@ func run() error {
 	version := flag.String("version", "", "版本")
 	targetOS := flag.String("os", "linux", "目标系统")
 	arch := flag.String("arch", "amd64", "目标架构")
+	kernels := flag.String("kernels", "", "允许的完整内核版本，逗号分隔")
+	manifest := flag.String("import-manifest", "", "导入已签名的离线清单")
+	repository := flag.String("repository", "", "本地制品目录")
+	public := flag.String("public-key-file", "", "可信发布公钥 PEM 文件")
 	artifactURL := flag.String("url", "", "下载地址")
 	flag.Parse()
-	data, err := os.ReadFile(*binary)
+	if *manifest != "" {
+		if *keyPath != "" || *kernels != "" || *version != "" {
+			return fmt.Errorf("导入模式不能修改签名字段或使用私钥")
+		}
+		m, err := importOffline(*manifest, *binary, *public, *repository, *artifactURL)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(m)
+	}
+	if *repository != "" || *public != "" {
+		return fmt.Errorf("离线导入需要 --import-manifest")
+	}
+	data, err := readArtifact(*binary)
 	if err != nil {
 		return err
 	}
@@ -50,6 +68,12 @@ func run() error {
 	}
 	sum := sha256.Sum256(data)
 	m := updater.Manifest{Version: *version, OS: *targetOS, Arch: *arch, URL: *artifactURL, SHA256: hex.EncodeToString(sum[:])}
+	if *kernels != "" {
+		m.Kernels = strings.Split(*kernels, ",")
+	}
+	if err = validateELF(data, m.Arch); err != nil {
+		return err
+	}
 	m.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(key, m.Canonical()))
 	if err = m.Verify(key.Public().(ed25519.PublicKey), *targetOS, *arch); err != nil {
 		return err

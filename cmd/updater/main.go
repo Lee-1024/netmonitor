@@ -3,10 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"flag"
 	"fmt"
@@ -56,21 +53,8 @@ func run() error {
 	if auth == "" {
 		return fmt.Errorf("令牌为空")
 	}
-	keyBytes, e := os.ReadFile(*keyFile)
-	if e != nil {
+	if _, e = updater.LoadKeys(*keyFile); e != nil {
 		return e
-	}
-	block, _ := pem.Decode(keyBytes)
-	if block == nil {
-		return fmt.Errorf("公钥 PEM 无效")
-	}
-	parsed, e := x509.ParsePKIXPublicKey(block.Bytes)
-	if e != nil {
-		return e
-	}
-	key, ok := parsed.(ed25519.PublicKey)
-	if !ok {
-		return fmt.Errorf("公钥必须为 Ed25519")
 	}
 	if e = os.MkdirAll(*dir, 0755); e != nil {
 		return e
@@ -118,7 +102,7 @@ func run() error {
 		}
 		return nil
 	}
-	m := updater.Manager{Dir: *dir, Key: key, Service: updater.SystemdService{}}
+	m := updater.Manager{Dir: *dir, KeyFile: *keyFile, Service: updater.SystemdService{}}
 	recoveryCtx, recoveryCancel := context.WithTimeout(ctx, time.Minute)
 	e = m.Recover(recoveryCtx)
 	recoveryCancel()

@@ -21,6 +21,7 @@ type Service interface {
 }
 type Manager struct {
 	Dir     string
+	KeyFile string
 	Key     ed25519.PublicKey
 	Service Service
 	Report  func(string, string)
@@ -182,7 +183,7 @@ func (m *Manager) Apply(ctx context.Context, item Manifest) error {
 	if runtime.GOOS != "linux" {
 		return fmt.Errorf("升级仅支持 Linux")
 	}
-	if e := item.Verify(m.Key, runtime.GOOS, runtime.GOARCH); e != nil {
+	if e := m.verifyRelease(item); e != nil {
 		return e
 	}
 	if e := ValidateURL(item.URL); e != nil {
@@ -225,6 +226,9 @@ func (m *Manager) Apply(ctx context.Context, item Manifest) error {
 		return fmt.Errorf("包超过大小限制")
 	}
 	if e = item.VerifyBinary(data); e != nil {
+		return e
+	}
+	if e = m.verifyRelease(item); e != nil {
 		return e
 	}
 	versions := filepath.Join(m.Dir, "versions")

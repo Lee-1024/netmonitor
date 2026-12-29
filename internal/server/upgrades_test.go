@@ -32,7 +32,17 @@ func TestUpgradeHostBindingAndTerminalStatus(t *testing.T) {
 	if w := request("POST", "/api/v1/releases", "admin", manifest); w.Code != 201 {
 		t.Fatal(w.Body.String())
 	}
-	w := request("POST", "/api/v1/upgrades", "admin", `{"host_id":"a","version":"v1"}`)
+	restricted := strings.Replace(manifest, `"version":"v1"`, `"version":"v2","kernels":["5.4.0-216-generic"]`, 1)
+	if got := request("POST", "/api/v1/releases", "admin", restricted); got.Code != 201 {
+		t.Fatal(got.Body)
+	}
+	if got := request("POST", "/api/v1/upgrades", "admin", `{"host_id":"a","version":"v2"}`); got.Code != 409 {
+		t.Fatal("missing kernel accepted", got.Body)
+	}
+	if got := request("POST", "/api/v1/agent/heartbeat", "agent-a", `{"os":"linux","arch":"amd64","kernel":"5.4.0-216-generic"}`); got.Code != 200 {
+		t.Fatal(got.Body)
+	}
+	w := request("POST", "/api/v1/upgrades", "admin", `{"host_id":"a","version":"v2"}`)
 	if w.Code != 201 {
 		t.Fatal(w.Body.String())
 	}

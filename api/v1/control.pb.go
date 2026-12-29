@@ -31,6 +31,7 @@ type Manifest struct {
 	Url           string                 `protobuf:"bytes,6,opt,name=url,proto3" json:"url,omitempty"`
 	Sha256        string                 `protobuf:"bytes,7,opt,name=sha256,proto3" json:"sha256,omitempty"`
 	Signature     string                 `protobuf:"bytes,8,opt,name=signature,proto3" json:"signature,omitempty"`
+	Kernels       []string               `protobuf:"bytes,9,rep,name=kernels,proto3" json:"kernels,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -119,6 +120,13 @@ func (x *Manifest) GetSignature() string {
 		return x.Signature
 	}
 	return ""
+}
+
+func (x *Manifest) GetKernels() []string {
+	if x != nil {
+		return x.Kernels
+	}
+	return nil
 }
 
 type CreateUpgrade struct {
@@ -441,7 +449,7 @@ var File_control_proto protoreflect.FileDescriptor
 
 const file_control_proto_rawDesc = "" +
 	"\n" +
-	"\rcontrol.proto\x12\rnetmonitor.v1\"\xb9\x01\n" +
+	"\rcontrol.proto\x12\rnetmonitor.v1\"\xd3\x01\n" +
 	"\bManifest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\ahost_id\x18\x02 \x01(\tR\x06hostId\x12\x18\n" +
@@ -450,7 +458,8 @@ const file_control_proto_rawDesc = "" +
 	"\x04arch\x18\x05 \x01(\tR\x04arch\x12\x10\n" +
 	"\x03url\x18\x06 \x01(\tR\x03url\x12\x16\n" +
 	"\x06sha256\x18\a \x01(\tR\x06sha256\x12\x1c\n" +
-	"\tsignature\x18\b \x01(\tR\tsignature\"B\n" +
+	"\tsignature\x18\b \x01(\tR\tsignature\x12\x18\n" +
+	"\akernels\x18\t \x03(\tR\akernels\"B\n" +
 	"\rCreateUpgrade\x12\x17\n" +
 	"\ahost_id\x18\x01 \x01(\tR\x06hostId\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\"\x9d\x01\n" +

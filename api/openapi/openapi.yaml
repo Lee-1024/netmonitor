@@ -352,6 +352,7 @@ components:
         url: {type: string}
         sha256: {type: string}
         signature: {type: string}
+        kernels: {type: array, maxItems: 64, uniqueItems: true, items: {type: string}}
     Releases:
       type: object
       required: [items]

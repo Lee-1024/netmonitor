@@ -138,3 +138,27 @@ Agent 和 Updater 均添加 `--client-cert client.pem --client-key client.key`�
 主机 clock_offset_ms 使用 Agent 心跳 sent_at 减去服务端接收时间，正值表示发送时间领先。单向网络延迟会降低估算值，不能作为精确校时依据。旧版 Agent 不显示时差，在线状态仍按服务端接收时间判断。
 
 实时状态端点 GET /api/v1/live 直连 Go，代理配置见 deploy/proxy/live.conf。总览、主机和网卡页首次连接及重连时重新查询当前状态。服务端每 5 秒检查会话和主机变更，空闲时最多 30 秒通知一次刷新。断线重试间隔从 1 秒增长到最多 30 秒，收到 401 或 403 后停止重试。流只传刷新信号，历史事件仍通过事件检索查询。
+
+### 离线发布和公钥轮换
+
+签名机使用独立 Ed25519 私钥。下例声明仅允许 Linux amd64 上的 5.4.0-216-generic。多个完整内核版本用逗号分隔，最多 64 项。只填写经过验证的组合。版本名在管理端全局唯一，不同架构需使用不同版本名。
+
+```sh
+go run ./cmd/release --binary ./agent --private-key-file /secure/release-private.pem \
+  --version v1-amd64 --arch amd64 --kernels 5.4.0-216-generic \
+  --url https://release.example/artifacts/agent > release.json
+```
+
+将二进制和清单带到内网，可信公钥通过独立渠道预置。以下操作无需私钥或访问原下载地址。离线机可提前编译 cmd/release 后直接运行。
+
+```sh
+go run ./cmd/release --import-manifest release.json --binary ./agent \
+  --public-key-file /etc/netmonitor/release-public.pem \
+  --repository ./artifacts --url https://monitor.example/artifacts > mirror.json
+```
+
+目录须支持硬链接，并由 Go 的 --artifact-dir 或内网 HTTPS 静态服务提供。命令校验签名、摘要和 ELF 架构，按 agent-摘要 发布文件，再输出可在版本升级页导入的 mirror.json。已有同名文件仅在内容一致时复用。下载 URL 可随镜像位置变化，签名覆盖版本、系统、架构、摘要以及非空内核列表。管理页面导入仅检查格式，升级器独立验签。已声明内核时，控制端要求最新心跳匹配，升级器还会检查本机内核。
+
+先更新管理端和升级器，再使用带内核声明的清单。旧版升级器无法验证新版签名。省略 --kernels 保留旧签名格式，只限制操作系统和架构。兼容声明不能替代实际安装验收。
+
+轮换时将新旧 PKIX PUBLIC KEY PEM 块合并到同一个临时文件，在原目录原子替换 --public-key-file 指向的文件。确认新签名可用后再次原子替换，仅留新公钥。文件及其目录只允许受信管理员写入。升级器启动、下载前及下载校验后读取该文件，清单不受信或公钥文件损坏时拒绝安装。撤销不会自动回滚已安装版本。
