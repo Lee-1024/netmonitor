@@ -179,6 +179,12 @@ func runManaged(parent context.Context, logger *slog.Logger, opts pipeline.Optio
 				meta["http_response_header_limit_hits"] = policy.ResponseHeaderLimitHits.Load()
 				meta["http_responses_seen"] = responses.Load()
 			}
+			meta["invocation_id"] = os.Getenv("INVOCATION_ID")
+			queueErr := client.CheckSpool()
+			meta["queue_self_check"] = queueErr == nil
+			if queueErr != nil {
+				logger.Warn("队列自检失败", "error", queueErr)
+			}
 			queue := client.QueueStats()
 			meta["dns_query_timeouts"] = dnsCache.ExpireQueries(time.Now())
 			meta["queued_events"] = queue.Events

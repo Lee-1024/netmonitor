@@ -31,6 +31,8 @@ foreach ($arch in 'amd64','arm64') {
     $env:GOARCH = $arch
     go test -c -o "bin/collector-$arch.test" ./internal/collector
     if ($LASTEXITCODE) { throw 'collector build failed' }
+    go test -c -o "bin/updater-$arch.test" ./internal/updater
+    if ($LASTEXITCODE) { throw 'updater build failed' }
     go test -c -o "bin/pipeline-$arch.test" ./internal/pipeline
     if ($LASTEXITCODE) { throw 'test build failed' }
 }

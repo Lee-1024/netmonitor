@@ -75,7 +75,7 @@ func run() error {
 	}
 	client := &http.Client{Transport: tr, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return fmt.Errorf("控制端禁止重定向") }}
 	base := strings.TrimRight(*server, "/")
-	call := func(method, path string, v any, out any) error {
+	request := func(ctx context.Context, method, path string, v any, out any) error {
 		var b bytes.Buffer
 		if v != nil {
 			if e := json.NewEncoder(&b).Encode(v); e != nil {
@@ -102,7 +102,12 @@ func run() error {
 		}
 		return nil
 	}
-	m := updater.Manager{Dir: *dir, KeyFile: *keyFile, Service: updater.SystemdService{}}
+	call := func(method, path string, v, out any) error { return request(ctx, method, path, v, out) }
+	m := updater.Manager{Dir: *dir, KeyFile: *keyFile, Service: updater.SystemdService{}, Query: func(check context.Context, id string) (updater.Health, error) {
+		var h updater.Health
+		err := request(check, "GET", "/api/v1/agent/upgrades/"+url.PathEscape(id)+"/health", nil, &h)
+		return h, err
+	}}
 	recoveryCtx, recoveryCancel := context.WithTimeout(ctx, time.Minute)
 	e = m.Recover(recoveryCtx)
 	recoveryCancel()
@@ -182,11 +187,13 @@ func run() error {
 					return journalErr
 				}
 				if e != nil {
-					if !errors.Is(e, updater.ErrRolledBack) {
+					if errors.Is(e, updater.ErrRolledBack) {
+						log.Print("升级检查失败并已回滚：", e)
+					} else {
 						m.Report("failed", e.Error())
 					}
 				}
-				final := statusReport{ID: item.ID, Status: "succeeded", Message: "本地升级与进程健康检查通过"}
+				final := statusReport{ID: item.ID, Status: "succeeded", Message: "新版实例、探针、队列与远程心跳确认通过"}
 				if errors.Is(e, updater.ErrRolledBack) {
 					final.Status = "rolled_back"
 					final.Message = "新版本未通过检查，旧版本已恢复"

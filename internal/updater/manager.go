@@ -18,12 +18,14 @@ import (
 type Service interface {
 	Restart(context.Context) error
 	Healthy(context.Context, string) error
+	Invocation(context.Context, string) (string, error)
 }
 type Manager struct {
 	Dir     string
 	KeyFile string
 	Key     ed25519.PublicKey
 	Service Service
+	Query   HealthQuery
 	Report  func(string, string)
 }
 type journal struct {
@@ -183,6 +185,9 @@ func (m *Manager) Apply(ctx context.Context, item Manifest) error {
 	if runtime.GOOS != "linux" {
 		return fmt.Errorf("升级仅支持 Linux")
 	}
+	if m.Query == nil || item.ID == "" {
+		return fmt.Errorf("缺少任务或远程健康检查")
+	}
 	if e := m.verifyRelease(item); e != nil {
 		return e
 	}
@@ -274,8 +279,14 @@ func (m *Manager) Apply(ctx context.Context, item Manifest) error {
 		e = m.Service.Restart(ctx)
 	}
 	if e == nil {
-		m.report("verifying", "检查进程状态；不代表遥测就绪")
-		e = m.Service.Healthy(ctx, filepath.Join(dest, "agent"))
+		m.report("verifying", "检查运行实例、探针、队列及控制端心跳")
+		binary := filepath.Join(dest, "agent")
+		e = m.Service.Healthy(ctx, binary)
+		if e == nil {
+			check, stop := context.WithTimeout(ctx, 90*time.Second)
+			e = m.confirm(check, item, binary, 3*time.Second)
+			stop()
+		}
 	}
 	if e != nil {
 		cause := e
@@ -287,7 +298,7 @@ func (m *Manager) Apply(ctx context.Context, item Manifest) error {
 		return fmt.Errorf("%w: %v", ErrRolledBack, cause)
 	}
 	if item.ID != "" {
-		if e = atomicJSON(filepath.Join(m.Dir, "final-status.json"), Result{ID: item.ID, Status: "succeeded", Message: "新版本通过本地进程健康检查"}); e != nil {
+		if e = atomicJSON(filepath.Join(m.Dir, "final-status.json"), Result{ID: item.ID, Status: "succeeded", Message: "新版实例、探针、队列与远程心跳确认通过"}); e != nil {
 			return e
 		}
 	}
@@ -297,6 +308,6 @@ func (m *Manager) Apply(ctx context.Context, item Manifest) error {
 	if e = syncDirectory(m.Dir); e != nil {
 		return e
 	}
-	m.report("succeeded", "升级完成，进程检查通过")
+	m.report("succeeded", "升级完成，遥测健康确认通过")
 	return nil
 }

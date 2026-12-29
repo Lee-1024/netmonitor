@@ -21,6 +21,9 @@ type fakeService struct {
 	fail             bool
 }
 
+func (s *fakeService) Invocation(context.Context, string) (string, error) {
+	return "test-instance", nil
+}
 func (s *fakeService) Restart(context.Context) error { s.restarts++; return nil }
 func (s *fakeService) Healthy(context.Context, string) error {
 	s.checks++
@@ -35,8 +38,11 @@ func TestManagerRollbackAndRecovery(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("原子符号链接切换只在 Linux 验证")
 	}
-	for _, failure := range []bool{false, true} {
-		t.Run(map[bool]string{false: "success", true: "rollback"}[failure], func(t *testing.T) {
+	for _, scenario := range []string{"success", "rollback", "remote-unavailable"} {
+		t.Run(scenario, func(t *testing.T) {
+			failure := scenario != "success"
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
 			root := t.TempDir()
 			previous := filepath.Join(root, "versions", "bootstrap")
 			if err := os.MkdirAll(previous, 0755); err != nil {
@@ -50,16 +56,26 @@ func TestManagerRollbackAndRecovery(t *testing.T) {
 			defer srv.Close()
 			pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 			sum := sha256.Sum256(data)
-			item := Manifest{Version: "test-next", OS: "linux", Arch: runtime.GOARCH, URL: srv.URL, SHA256: hex.EncodeToString(sum[:])}
+			item := Manifest{ID: "test-id", Version: "test-next", OS: "linux", Arch: runtime.GOARCH, URL: srv.URL, SHA256: hex.EncodeToString(sum[:])}
 			item.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(priv, item.Canonical()))
-			service := &fakeService{fail: failure}
-			m := Manager{Dir: root, Key: pub, Service: service}
-			err := m.Apply(context.Background(), item)
+			service := &fakeService{fail: scenario == "rollback"}
+			m := Manager{Dir: root, Key: pub, Service: service, Query: func(context.Context, string) (Health, error) {
+				if scenario == "remote-unavailable" {
+					cancel()
+					return Health{}, errors.New("offline")
+				}
+				return Health{Ready: true, Version: item.Version, Invocation: "test-instance"}, nil
+			}}
+			err := m.Apply(ctx, item)
 			if failure && !errors.Is(err, ErrRolledBack) {
 				t.Fatalf("应回滚: %v", err)
 			}
 			if !failure && err != nil {
 				t.Fatal(err)
+			}
+			result, readErr := m.ReadResult()
+			if readErr != nil || result == nil || result.ID != item.ID || result.Status != map[bool]string{true: "rolled_back", false: "succeeded"}[failure] {
+				t.Fatal("durable outcome", result, readErr)
 			}
 			current, err := os.Readlink(filepath.Join(root, "current"))
 			if err != nil {

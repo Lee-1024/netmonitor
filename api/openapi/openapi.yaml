@@ -222,6 +222,26 @@ paths:
           description: Success
           content: {application/json: {schema: {$ref: '#/components/schemas/Poll'}}}
         default: {description: Request failed}
+  /api/v1/agent/upgrades/{id}/health:
+    get:
+      security: [{agent: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Latest heartbeat assessment for the verifying task
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ready, version, invocation_id, reason]
+                properties:
+                  ready: {type: boolean}
+                  version: {type: string}
+                  invocation_id: {type: string}
+                  reason: {type: string}
+        '404': {description: No matching task for this host}
+        '409': {description: Task not verifying}
   /api/v1/agent/upgrades/{id}/status:
     post:
       security: [{agent: []}]
