@@ -2,11 +2,11 @@
 
 核对日期 2026-12-29，仓库代码基线 `3e1c8ab`。按 2026-12-04 系统设计第 4–9、12 节及本地 docs/development 下的 roadmap.md、acceptance.md 编号核对。原 docs 目录被 Git 忽略，本表保留编号及验收条件，随代码提交。
 
-**阶段一仍在开发，尚未通过发布验收。** 37 个工作包中 14 项完成、17 项部分完成、6 项待开发。工作包大小不同，数量不能换算为完成百分比。完成按整个工作包判定，部分完成表示已有实现或验证入口，待开发表示未找到对应实现。
+**阶段一仍在开发，尚未通过发布验收。** 37 个工作包中 15 项完成、16 项部分完成、6 项待开发。工作包大小不同，数量不能换算为完成百分比。完成按整个工作包判定，部分完成表示已有实现或验证入口，待开发表示未找到对应实现。
 
 ## 下一轮优先复查
 
-D01 按要求保留硬断电待验收，进程强制退出恢复已通过。D03 按要求暂不启动容器，保留双库实测。下一项 U01。以下现场复查单独跟踪。
+D01 按要求保留硬断电待验收，进程强制退出恢复已通过。D03 按要求暂不启动容器，保留双库实测。下一项 U02。以下现场复查单独跟踪。
 
 1. C03、P01、NET01。使用 [同机测试步骤](deploy/README.md) 启动最新 Agent，分别验证 GET、POST。按主机、源端口、目标和时间对照 HTTP 事件与关闭摘要。历史样例 47562、34714 有 GET 事件但 Host 为空，34714 还显示未观测到建立。ee9e6b6 已修复缓存 60 秒到期，实机结果待补。接收时间差不能直接当作连接持续时间。
 2. REL01、REL02。断网后恢复上传，核对积压、重传去重和丢弃计数。优先补齐双库实测证据。
@@ -30,9 +30,9 @@ D01 按要求保留硬断电待验收，进程强制退出恢复已通过。D03 
 | D01 | 有界磁盘队列 | 部分完成 | TestPriorityReserveAndReplay、TestQueueCrashRecovery 已在目标机通过 | 保留独立虚拟机硬断电验收 |
 | D02 | mTLS 上传与身份 | 完成 | AgentTrust、AgentTransport、TestAgentCertificateLifecycle | 现场启用需部署 CA 与主机指纹清单 |
 | D03 | 幂等存储与时间桶 | 部分完成 | TestStableBucketID、TestTrafficReplay、deploy/test-replay.sh | 双库故障重放待实测 |
-| D04 | 查询 API 与权限 | 完成 | 3e1c8ab、TestRoleExportAndAudit、事件筛选白名单、角色与导出审计 | 浏览器权限交互另见 U01 |
+| D04 | 查询 API 与权限 | 完成 | 3e1c8ab、TestRoleExportAndAudit、事件筛选白名单、角色与导出审计 | 浏览器三角色验证通过 |
 | D05 | 主机健康和配置 | 完成 | TestHeartbeatClockOffset、TestPrivilegedConfigLifecycle、TestConfigLifecycle | 网络单向延迟计入估算时差 |
-| U01 | 布局、认证与统一筛选 | 部分完成 | 11842ac React、Ant Design 表单和表格 | 补 URL 状态、统一时区和权限测试 |
+| U01 | 布局、认证与统一筛选 | 完成 | viewState.ts、tools/consoletypes、deploy/test-console.py | — |
 | U02 | 总览、主机及进程详情 | 部分完成 | web/src/main.tsx 主机、指标、进程筛选 | 补独立进程详情和父子链 |
 | U03 | 通信与 DNS 查询 | 部分完成 | 6185fe1、40b3d57 域名及连接查询 | 复测 Host，补证据下钻与分页验证 |
 | U04 | 实时状态与部署代理 | 部分完成 | deploy/README.md 有代理部署说明 | 补 SSE、断线恢复与代理联调 |
@@ -123,3 +123,4 @@ D01 按要求保留硬断电待验收，进程强制退出恢复已通过。D03 
 - 2026-12-28 · D03（基于 9a24986）。同一采样区间跨时区重建事件 ID 一致，SQLite 重开平台后重复写入查询仍为一条、77 字节。双库测试缺少独立实例，跳过。go test ./...、go vet ./...、go build ./...、bash -n deploy/test-replay.sh、Linux amd64 服务端测试编译通过。
 - 2026-12-29 · D03/D04（基于 88b3dfa）。未启动容器。SQLite 角色测试验证分析员导出、只读拒绝、管理操作隔离、审计不可写时拒绝下载。go test ./...、go vet ./...、go build ./...、web 下 npm test 和 npm run build 通过。未做 PostgreSQL 迁移及浏览器实测。
 - 2026-12-29 · D05 · Ubuntu 20.04.6 LTS / 5.4.0-216-generic / x86_64。独立进程上 v0 关闭、v1 开启（8 连接、头部 1024 字节、超时 2 秒）、v2（16、4096、4 秒）、v3 关闭。相同长头在 v1 超限，v2 成功解析。连接数和超时验证生效配置值，未做饱和压测。日志 bin/linux-d05.log。正负时差和旧版心跳由 SQLite 测试覆盖。Go 全量测试、vet、构建、Linux 双架构编译、前端测试及构建通过。
+- 2026-12-29 · U01（基于 202a3ee）。npm test 8 项和 npm run build 通过。python deploy/test-console.py bin/console-check.exe 在临时 SQLite + Chromium 实测管理员、分析员和只读登录、刷新恢复关键词、时区、管理入口、越权链接和 JSON 下载。筛选链接仅保存白名单字段，游标重置。

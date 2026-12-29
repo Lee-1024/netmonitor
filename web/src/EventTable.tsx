@@ -4,6 +4,7 @@ import { eventColumns } from './eventColumns';
 type EventRow = Record<string, unknown>;
 const display = (value: unknown) => String(value ?? '—');
 
+import {displayTime} from './viewState';
 export function EventTable({ rows, onInspect }: { rows: EventRow[]; onInspect: (row: EventRow) => void }) {
   const events = rows.map(row => ({ row, fields: eventColumns(row) }));
   return <Table className="data-table" size="small" pagination={false} dataSource={events}
@@ -26,7 +27,7 @@ export function EventTable({ rows, onInspect }: { rows: EventRow[]; onInspect: (
         const transition = payload?.old_state && payload.new_state ? display(payload.old_state) + ' → ' + display(payload.new_state) : '';
         return [transition, fields.associated_process].filter(Boolean).join(' · ') || '—';
       }},
-      {title: '接收时间', render: (_, {row}) => row.received_at ? new Date(String(row.received_at)).toLocaleString('zh-CN') : '—'},
+      {title: '接收时间', render: (_, {row}) => row.received_at ? displayTime(row.received_at) : '—'},
       {title: '详情', width: 76, render: (_, {row}) => <Button type="link" size="small" onClick={() => onInspect(row)}>JSON</Button>},
     ]}
   />;

@@ -1,3 +1,4 @@
+import {displayTime,readView,saveView} from './viewState';
 import {useEffect, useState} from 'react';
 import {Alert, Button, Form, Input, message, Modal, Select, Switch, Table, Tag} from 'antd';
 import {copyText} from './copyText';
@@ -16,7 +17,8 @@ type Props = {
 };
 
 export function HTTPAnalysis({hosts,credential,revision,request}:Props) {
-  const [params,setParams]=useState({kind:'http_response',host_id:'',q:'',http_status:''});
+  const [params,setParams]=useState(()=>({kind:'http_response',host_id:'',q:'',http_status:'',...readView(location.hash).fields}));
+  useEffect(()=>saveView(10,params),[params]);
   const [pages,setPages]=useState(['']);
   const [selected,select]=useState<Item>();
   const [list,setList]=useState<Result>();
@@ -76,7 +78,7 @@ export function HTTPAnalysis({hosts,credential,revision,request}:Props) {
     <Table<Item> className="data-table" size="small" pagination={false} scroll={{x:1050}}
       loading={!!credential&&!error&&!list} dataSource={list?.items??[]} rowKey={r=>JSON.stringify([r.host_id,r.id])}
       columns={[
-        {title:'接收时间',render:(_,r)=>new Date(r.received_at).toLocaleString('zh-CN')},
+        {title:'接收时间',render:(_,r)=>displayTime(r.received_at)},
         {title:'主机',dataIndex:'host_id'},
         {title:'方法',render:(_,r)=>r.payload.method??'—'},
         {title:'Host',render:(_,r)=>r.payload.host??'—'},

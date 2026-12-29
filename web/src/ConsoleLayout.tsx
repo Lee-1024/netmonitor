@@ -1,3 +1,4 @@
+import {canOpen,zone} from './viewState';
 import { Button } from 'antd';
 import type { ReactNode } from "react";
 
@@ -32,12 +33,13 @@ interface ConsoleLayoutProps {
   onRefresh: () => void;
   refreshing: boolean;
   authenticated: boolean;
+  role?:string;
   accountControls?: ReactNode;
   children: ReactNode;
 }
 
 export function ConsoleLayout({
-  page, onNavigate, onRefresh, refreshing, authenticated, accountControls, children,
+  page, onNavigate, onRefresh, refreshing, role, authenticated, accountControls, children,
 }: ConsoleLayoutProps) {
   const current = groups.flatMap(group => group.pages).find(item => item.id === page);
   return (
@@ -45,10 +47,10 @@ export function ConsoleLayout({
       <aside className="sidebar">
         <Brand/>
         <nav aria-label="控制台导航">
-          {groups.map(group => (
+          {groups.filter(g=>g.pages.some(item=>canOpen(item.id,role,authenticated))).map(group => (
             <section className="nav-group" aria-label={group.label} key={group.label}>
               <h2>{group.label}</h2>
-              {group.pages.filter(item => item.id !== 9 || authenticated).map(item => (
+              {group.pages.filter(item => canOpen(item.id,role,authenticated)).map(item => (
                 <Button type="text" key={item.id} aria-current={page === item.id ? "page" : undefined}
                   onClick={() => onNavigate(item.id)}>
                   {item.title}
@@ -62,7 +64,7 @@ export function ConsoleLayout({
         {accountControls && <div className="console-topbar">{accountControls}</div>}
         <main>
           <header className="page-header">
-            <div><h1>{current?.title}</h1><p>{current?.description}</p></div>
+            <div><h1>{current?.title}</h1><p>{current?.description} 时区 {zone}</p></div>
             <Button disabled={refreshing} onClick={onRefresh}>{refreshing ? "读取中…" : "刷新数据"}</Button>
           </header>
           {children}

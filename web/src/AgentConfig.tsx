@@ -1,8 +1,7 @@
 import {Alert, Button, Form, Input, InputNumber, Select, Switch, Space, Spin} from 'antd';
 import {useEffect, useState} from 'react';
 
-type HTTP = {enabled:boolean; parse_ports:number[]; max_connections:number; max_header_bytes:number; timeout_seconds:number};
-type Policy = {version:number; http:HTTP};
+import type {HTTPConfig as HTTP, AgentConfig as Policy} from './contract.generated';
 type Props = {hosts:Record<string,unknown>[]; request:(path:string,init?:RequestInit)=>Promise<Policy>};
 
 export function AgentConfig({hosts,request}:Props) {

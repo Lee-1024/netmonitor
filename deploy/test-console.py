@@ -1,0 +1,66 @@
+"""Run from repository root after building web/dist and the server."""
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import sys
+import tempfile
+from playwright.sync_api import sync_playwright, expect
+
+
+def check(base, password, token):
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        api = playwright.request.new_context(base_url=base)
+        assert api.post("/api/v1/login", data={"username": "admin", "password": password}).ok
+        for role in ("analyst", "viewer"):
+            assert api.post("/api/v1/users", data={"username": role, "password": password, "role": role}).ok
+        assert api.post("/api/v1/agent/events", headers={"Authorization": "Bearer " + token},
+                        data={"events": [{"id": "test", "kind": "exec", "payload": {"comm": "testcmd"}}]}).ok
+        for role in ("admin", "analyst", "viewer"):
+            page = browser.new_page(timezone_id="Asia/Shanghai")
+            page.set_default_timeout(8000)
+            page.goto(base + "/#page=2&q=testcmd")
+            page.locator('input[autocomplete=username]').fill(role)
+            page.locator('input[type=password]').fill(password)
+            page.get_by_role("button", name="登 录").click()
+            expect(page.get_by_text("testcmd", exact=True)).to_be_visible()
+            page.reload()
+            expect(page.locator("input[value=testcmd]")).to_be_visible()
+            expect(page.get_by_text("Asia/Shanghai", exact=False)).to_be_visible()
+            expect(page.get_by_role("button", name="用户管理")).to_have_count(int(role == "admin"))
+            export = page.get_by_role("button", name="按当前条件导出本页 JSON")
+            if role == "viewer":
+                expect(export).to_have_count(0)
+                page.goto(base + "/#page=11")
+                expect(page.get_by_text("页面不存在或当前账号无权访问")).to_be_visible()
+            else:
+                with page.expect_download() as download:
+                    export.click()
+                assert json.loads(download.value.path().read_text(encoding="utf8"))["items"][0]["id"] == "test"
+            page.close()
+            print(role, "passed")
+        browser.close()
+
+
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    password, token = secrets.token_hex(16), secrets.token_hex(16)
+    cfg = root / "config.json"
+    cfg.write_text(json.dumps({"Accounts": True, "BootstrapPassword": password, "AgentTokens": {"local": token}}))
+    env = {k: v for k, v in os.environ.items() if not k.startswith("NETMONITOR_")}
+    proc = subprocess.Popen([sys.argv[1], "--config", str(cfg), "--db", str(root / "test.db"),
+                             "--listen", "127.0.0.1:0", "--artifact-dir", str(root / "empty")],
+                            stderr=subprocess.PIPE, env=env)
+    try:
+        for line in proc.stderr:
+            log = json.loads(line)
+            if "listen" in log:
+                check("http://" + log["listen"], password, token)
+                break
+        else:
+            raise RuntimeError("server startup failed")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)

@@ -20,7 +20,7 @@ type Props = {
 };
 
 const show = (value: unknown) => String(value ?? '—');
-const time = (value: string) => new Date(value).toLocaleString('zh-CN');
+import {displayTime as time,readView,saveView} from './viewState';
 
 function LatestUDP({hosts, host}: {hosts: Row[]; host: string}) {
   return <div className="network-note">
@@ -58,18 +58,20 @@ function actor(value: unknown) {
 }
 
 export function NetworkView({mode, hosts, revision, credential, request}: Props) {
-  const [host, setHost] = useState('');
-  const [windowHours, setWindowHours] = useState('24');
-  const [process, setProcess] = useState('');
+  const [{page,fields:f}]=useState(()=>readView(location.hash));
+  const [host, setHost] = useState(f.host_id??'');
+  const [windowHours, setWindowHours] = useState(f.window_hours??'24');
+  const [process, setProcess] = useState(f.process??'');
   const processKey = /^[a-f0-9]{64}$/i.test(process.trim()) ? process.trim() : '';
-  const [direction, setDirection] = useState('');
-  const [domain, setDomain] = useState('');
-  const [outcome, setOutcome] = useState('');
+  const [direction, setDirection] = useState(f.direction??'');
+  const [domain, setDomain] = useState(f.domain??'');
+  const [outcome, setOutcome] = useState(f.outcome??'');
   const [pagesSeen, setPagesSeen] = useState(['']);
   const cursor = pagesSeen.at(-1) ?? '';
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [range, setRange] = useState({from: '', to: ''});
+  const [from, setFrom] = useState(f.from??'');
+  const [to, setTo] = useState(f.to??'');
+  const [range, setRange] = useState({from, to});
+  useEffect(()=>saveView(page,{host_id:host,window_hours:windowHours,process,direction,domain,outcome,...range}),[page,host,windowHours,process,direction,domain,outcome,range]);
   const [rangeError, setRangeError] = useState('');
   const [data, setData] = useState<EventData | TrendData>();
   const [error, setError] = useState('');

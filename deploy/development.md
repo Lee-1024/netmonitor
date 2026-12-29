@@ -49,3 +49,5 @@ bash deploy/test-replay.sh ./bin/server.test
 ```
 
 脚本只向本机随机端口发布临时数据库，结束后清理本次容器及匿名卷。测试模拟 PostgreSQL 已分配标识、ClickHouse 已提交但确认丢失两种状态，重开后重复写入，要求查询只返回一条 77 字节的流量桶。手动提供 NETMONITOR_TEST_POSTGRES_DSN 和 NETMONITOR_TEST_CLICKHOUSE_DSN 时仅使用独立测试库，测试会建表和更新测试行。
+
+控制台使用浏览器本地时区，事件、网络和 HTTP 页的已应用筛选写入 URL 片段。分享链接前检查关键词和主机信息。修改 OpenAPI 后运行 go run ./tools/consoletypes。浏览器验收需要 Python Playwright 和 Chromium，先构建 web 和 go build -o bin/console-check.exe ./cmd/server，再运行 python deploy/test-console.py bin/console-check.exe。测试使用独立临时库。

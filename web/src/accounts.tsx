@@ -1,3 +1,4 @@
+import type {Session} from './contract.generated';
 import { Alert, Button, Dropdown, Form, Input, Select, Table } from "antd";
 import { Brand } from "./ConsoleLayout";
 import {useEffect, useState, type ReactNode} from 'react';
@@ -49,7 +50,7 @@ function AccountForm({label, submit, login = false}: {label: string; submit: (da
 }
 
 export function AccountGate({children}: {children: (username?: string, accountControls?: ReactNode, role?: string) => ReactNode}) {
-  const [session, setSession] = useState<{accounts: boolean; username: string; role?: string}>();
+  const [session, setSession] = useState<Session>();
   const [error, setError] = useState('');
   useEffect(() => {
     accountRequest('session').then(setSession).catch(error => setError(error.message));

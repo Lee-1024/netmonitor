@@ -27,6 +27,7 @@ const udpColumns = [
   ['send_buffer_errors_per_second', '发送缓冲区错误/s'],
 ];
 
+import {displayTime} from './viewState';
 export function Interfaces({hosts}: {hosts: Host[]}) {
   const rows = hosts.flatMap(host => {
     const capabilities = host.capabilities as {interfaces?: unknown} | undefined;
@@ -62,7 +63,7 @@ export function Interfaces({hosts}: {hosts: Host[]}) {
         {title: '主机', render: (_, {host}) => String(host.host_id)},
         {title: '网卡', render: (_, {item}) => String(item.name)},
         {title: '状态', render: (_, {host}) => String(host.status ?? '—')},
-        {title: '最近心跳', render: (_, {host}) => typeof host.last_seen === 'string' ? new Date(host.last_seen).toLocaleString('zh-CN') : '—'},
+        {title: '最近心跳', render: (_, {host}) => typeof host.last_seen === 'string' ? displayTime(host.last_seen) : '—'},
         ...columns.map(([key, title]) => ({title, key, render: (_: unknown, {item}: {item: Host}) => formatMetric(item[key])})),
       ]}
     />

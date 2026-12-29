@@ -48,6 +48,8 @@ jobs:
       - run: go install github.com/bufbuild/buf/cmd/buf@v1.70.0
       - run: go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
       - run: |
+          go run ./tools/consoletypes
+          git diff --exit-code -- web/src/contract.generated.ts
           buf generate api/proto --template api/buf.gen.yaml
           git diff --exit-code -- api/v1
           test -z "$(git status --porcelain -- api/v1)"
