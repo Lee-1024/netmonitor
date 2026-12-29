@@ -27,7 +27,7 @@ echo "$digest  $file" | sha256sum -c -
 echo "$qhash  $queue" | sha256sum -c -
 chmod 700 "$file" "$queue"
 "./$queue" -test.v -test.timeout=30s -test.run '^Test(QueueCrashRecovery|PriorityReserveAndReplay|DurableRetry)$' 2>&1
-NETMONITOR_PRIVILEGED=1 "./$file" -test.v -test.timeout=40s -test.run '^(TestDNSStream|TestDNSProtocolIsolationAndTimeout|TestDuplicateTaskLayouts|TestPrivileged(Process|TCP|UDP)Lifecycle)$' 2>&1
+NETMONITOR_PRIVILEGED=1 "./$file" -test.v -test.timeout=40s -test.run '^(TestDNSStream|TestDNSProtocolIsolationAndTimeout|TestDuplicateTaskLayouts|TestPrivileged(Process|TCP|UDP|Config)Lifecycle)$' 2>&1
 '@
 $command = $script.Replace('AMD_HASH',$amd).Replace('ARM_HASH',$arm).Replace('QAMD',$queueAMD).Replace('QARM',$queueARM).Replace("`r",'')
 $info = [Diagnostics.ProcessStartInfo]::new()

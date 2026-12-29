@@ -230,6 +230,7 @@ type Heartbeat struct {
 	Kernel        string                 `protobuf:"bytes,4,opt,name=kernel,proto3" json:"kernel,omitempty"`
 	Status        string                 `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`
 	Capabilities  *structpb.Struct       `protobuf:"bytes,6,opt,name=capabilities,proto3" json:"capabilities,omitempty"`
+	SentAt        string                 `protobuf:"bytes,7,opt,name=sent_at,json=sentAt,proto3" json:"sent_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -306,6 +307,13 @@ func (x *Heartbeat) GetCapabilities() *structpb.Struct {
 	return nil
 }
 
+func (x *Heartbeat) GetSentAt() string {
+	if x != nil {
+		return x.SentAt
+	}
+	return ""
+}
+
 type EventPage struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Items         []*structpb.Struct     `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
@@ -375,14 +383,15 @@ const file_telemetry_proto_rawDesc = "" +
 	"\bBatchAck\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\x05R\baccepted\" \n" +
 	"\x06Health\x12\x16\n" +
-	"\x06status\x18\x01 \x01(\tR\x06status\"\xb6\x01\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\"\xcf\x01\n" +
 	"\tHeartbeat\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x0e\n" +
 	"\x02os\x18\x02 \x01(\tR\x02os\x12\x12\n" +
 	"\x04arch\x18\x03 \x01(\tR\x04arch\x12\x16\n" +
 	"\x06kernel\x18\x04 \x01(\tR\x06kernel\x12\x16\n" +
 	"\x06status\x18\x05 \x01(\tR\x06status\x12;\n" +
-	"\fcapabilities\x18\x06 \x01(\v2\x17.google.protobuf.StructR\fcapabilities\"[\n" +
+	"\fcapabilities\x18\x06 \x01(\v2\x17.google.protobuf.StructR\fcapabilities\x12\x17\n" +
+	"\asent_at\x18\a \x01(\tR\x06sentAt\"[\n" +
 	"\tEventPage\x12-\n" +
 	"\x05items\x18\x01 \x03(\v2\x17.google.protobuf.StructR\x05items\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +

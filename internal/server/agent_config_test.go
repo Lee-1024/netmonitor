@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestConfigLifecycle(t *testing.T) {
@@ -86,5 +87,49 @@ func TestConfigLifecycle(t *testing.T) {
 	cached, err := pipeline.LoadAgentConfig(path)
 	if err != nil || cached.Version != 1 {
 		t.Fatal(cached, err)
+	}
+}
+
+func TestHeartbeatClockOffset(t *testing.T) {
+	p, err := OpenPlatform(PlatformOptions{DBPath: filepath.Join(t.TempDir(), "clock.db"), AdminToken: "admin", AgentTokens: map[string]string{"h": "agent"}}, slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	h := p.Handler()
+	for _, offset := range []time.Duration{time.Minute, -time.Minute, 0} {
+		payload := map[string]any{"clock_offset_ms": 999999}
+		if offset != 0 {
+			payload["sent_at"] = time.Now().Add(offset).UTC()
+		}
+		raw, _ := json.Marshal(payload)
+		r := httptest.NewRequest("POST", "/api/v1/agent/heartbeat", bytes.NewReader(raw))
+		r.Header.Set("Authorization", "Bearer agent")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 200 {
+			t.Fatal(w.Body)
+		}
+		r = httptest.NewRequest("GET", "/api/v1/hosts", nil)
+		r.Header.Set("Authorization", "Bearer admin")
+		w = httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		var page struct {
+			Items []struct {
+				Offset *int64 `json:"clock_offset_ms"`
+				Online bool
+			}
+		}
+		if json.Unmarshal(w.Body.Bytes(), &page) != nil || len(page.Items) != 1 || !page.Items[0].Online {
+			t.Fatal(w.Body)
+		}
+		v := page.Items[0].Offset
+		if offset == 0 {
+			if v != nil {
+				t.Fatal("legacy offset")
+			}
+		} else if v == nil || *v > offset.Milliseconds() || *v < offset.Milliseconds()-3000 {
+			t.Fatal(w.Body)
+		}
 	}
 }

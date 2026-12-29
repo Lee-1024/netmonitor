@@ -291,6 +291,7 @@ components:
         arch: {type: string}
         kernel: {type: string}
         status: {type: string}
+        sent_at: {type: string, format: date-time}
         capabilities: {$ref: '#/components/schemas/Object'}
     OK:
       type: object

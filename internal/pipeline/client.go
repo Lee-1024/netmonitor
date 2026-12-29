@@ -421,7 +421,7 @@ func (c *Client) ReportStopped(ctx context.Context, metadata any) error {
 	return c.sendStatus(ctx, "stopped", metadata)
 }
 func (c *Client) sendStatus(ctx context.Context, status string, metadata any) error {
-	b, e := json.Marshal(map[string]any{"version": c.opts.Version, "os": runtime.GOOS, "arch": runtime.GOARCH, "kernel": c.opts.Kernel, "status": status, "capabilities": metadata})
+	b, e := json.Marshal(map[string]any{"version": c.opts.Version, "os": runtime.GOOS, "arch": runtime.GOARCH, "kernel": c.opts.Kernel, "status": status, "sent_at": time.Now().UTC(), "capabilities": metadata})
 	if e != nil {
 		return e
 	}

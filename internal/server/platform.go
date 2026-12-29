@@ -243,8 +243,15 @@ func (p *Platform) heartbeat(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "非法心跳"})
 		return
 	}
+	received := time.Now().UTC()
+	delete(metadata, "clock_offset_ms")
+	if raw, ok := metadata["sent_at"].(string); ok {
+		if sent, err := time.Parse(time.RFC3339Nano, raw); err == nil {
+			metadata["clock_offset_ms"] = sent.Sub(received).Milliseconds()
+		}
+	}
 	data, _ := json.Marshal(metadata)
-	_, err := p.db.ExecContext(r.Context(), p.bind(`INSERT INTO hosts VALUES(?,?,?) ON CONFLICT(host_id) DO UPDATE SET last_seen=excluded.last_seen,metadata=excluded.metadata`), host, time.Now().UTC().Format(time.RFC3339Nano), string(data))
+	_, err := p.db.ExecContext(r.Context(), p.bind(`INSERT INTO hosts VALUES(?,?,?) ON CONFLICT(host_id) DO UPDATE SET last_seen=excluded.last_seen,metadata=excluded.metadata`), host, received.Format(time.RFC3339Nano), string(data))
 	if err != nil {
 		p.failure(w, err)
 		return
