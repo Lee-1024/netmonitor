@@ -73,7 +73,10 @@ func (m *Manager) confirm(ctx context.Context, item Manifest, binary string, int
 			if current != id {
 				return fmt.Errorf("验证期间 Agent 已重新启动")
 			}
-			return ctx.Err()
+			if err = ctx.Err(); err != nil {
+				return err
+			}
+			return m.ConfirmRemote(ctx, item.ID, id)
 		} else {
 			reason = health.Reason
 		}

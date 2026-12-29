@@ -212,8 +212,21 @@ paths:
           description: Success
           content: {application/json: {schema: {$ref: '#/components/schemas/Upgrade'}}}
         default: {description: Request failed}
+  /api/v1/agent/upgrades/claim:
+    post:
+      security: [{agent: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/ClaimUpgrade'}}}
+      responses:
+        '200':
+          description: Claimed manifest or null when no eligible task
+          content: {application/json: {schema: {$ref: '#/components/schemas/Poll'}}}
+        default: {description: Request failed}
   /api/v1/agent/upgrades:
     get:
+      deprecated: true
+      description: Legacy tasks only
       security: [{agent: []}]
       parameters:
         - {name: host_id, in: query, required: false, schema: {type: string}}
@@ -378,12 +391,19 @@ components:
       required: [items]
       properties:
         items: {type: array, items: {$ref: '#/components/schemas/Manifest'}}
+    ClaimUpgrade:
+      type: object
+      required: [claim_id]
+      properties:
+        claim_id: {type: string, pattern: '^[a-f0-9]{32}$'}
     CreateUpgrade:
       type: object
       required: [host_id, version]
       properties:
         host_id: {type: string}
         version: {type: string}
+        not_before: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
     Upgrade:
       type: object
       required: [id, host_id, version, status, message, updated_at]
@@ -394,6 +414,10 @@ components:
         status: {type: string}
         message: {type: string}
         updated_at: {type: string}
+        not_before: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+        state_version: {type: integer}
+        online: {type: boolean}
     Upgrades:
       type: object
       required: [items]
@@ -407,6 +431,10 @@ components:
     UpgradeReport:
       type: object
       required: [status]
+      description: New tasks require claim_id and the phase state_version. Confirmation requires invocation_id.
       properties:
+        claim_id: {type: string}
+        state_version: {type: integer}
+        invocation_id: {type: string}
         status: {type: string}
         message: {type: string}

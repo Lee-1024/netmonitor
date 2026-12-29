@@ -62,6 +62,16 @@ def check(base, password, token):
             page.wait_for_url("**/*#page=4*")
             assert "process=" + "c"*64 in page.url and "from=" in page.url and "to=" in page.url
             if role == "admin":
+                assert api.post("/api/v1/agent/heartbeat", headers={"Authorization": "Bearer " + token},
+                                data={"os":"linux","arch":"amd64","status":"stopped"}).ok
+                assert api.post("/api/v1/releases", data={"version":"test-only","os":"linux","arch":"amd64",
+                                "url":"https://example.test/agent","sha256":"0"*64,"signature":"A"*86+"=="}).ok
+                assert api.post("/api/v1/upgrades", data={"host_id":"local","version":"test-only",
+                                "not_before":"2099-01-01T00:00:00Z","expires_at":"2099-01-02T00:00:00Z"}).ok
+                page.goto(base + "/#page=3")
+                expect(page.get_by_text("pending", exact=True)).to_be_visible()
+                expect(page.get_by_text("离线", exact=True)).to_be_visible()
+                expect(page.get_by_text("2099/1/1 08:00:00", exact=True)).to_be_visible()
                 page.goto(base + "/#page=4")
                 expect(page.get_by_text("127.0.0.1:40100", exact=True)).to_be_visible()
                 page.get_by_role("button", name="下一页").click()

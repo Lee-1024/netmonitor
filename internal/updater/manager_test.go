@@ -38,7 +38,7 @@ func TestManagerRollbackAndRecovery(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("原子符号链接切换只在 Linux 验证")
 	}
-	for _, scenario := range []string{"success", "rollback", "remote-unavailable"} {
+	for _, scenario := range []string{"success", "rollback", "remote-unavailable", "expired"} {
 		t.Run(scenario, func(t *testing.T) {
 			failure := scenario != "success"
 			ctx, cancel := context.WithCancel(t.Context())
@@ -59,7 +59,12 @@ func TestManagerRollbackAndRecovery(t *testing.T) {
 			item := Manifest{ID: "test-id", Version: "test-next", OS: "linux", Arch: runtime.GOARCH, URL: srv.URL, SHA256: hex.EncodeToString(sum[:])}
 			item.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(priv, item.Canonical()))
 			service := &fakeService{fail: scenario == "rollback"}
-			m := Manager{Dir: root, Key: pub, Service: service, Query: func(context.Context, string) (Health, error) {
+			m := Manager{Dir: root, Key: pub, Service: service, ConfirmRemote: func(context.Context, string, string) error { return nil }, BeforeSwitch: func(context.Context, string) error {
+				if scenario == "expired" {
+					return errors.New("expired")
+				}
+				return nil
+			}, Query: func(context.Context, string) (Health, error) {
 				if scenario == "remote-unavailable" {
 					cancel()
 					return Health{}, errors.New("offline")
@@ -67,6 +72,17 @@ func TestManagerRollbackAndRecovery(t *testing.T) {
 				return Health{Ready: true, Version: item.Version, Invocation: "test-instance"}, nil
 			}}
 			err := m.Apply(ctx, item)
+			if scenario == "expired" {
+				if err == nil || service.restarts != 0 {
+					t.Fatal("switch was not blocked")
+				}
+				for _, path := range []string{"transaction.json", "versions/test-next"} {
+					if _, err := os.Stat(filepath.Join(root, path)); !os.IsNotExist(err) {
+						t.Fatal(path, err)
+					}
+				}
+				return
+			}
 			if failure && !errors.Is(err, ErrRolledBack) {
 				t.Fatalf("应回滚: %v", err)
 			}

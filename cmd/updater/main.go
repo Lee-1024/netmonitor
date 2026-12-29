@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -114,6 +116,17 @@ func run() error {
 	if e != nil {
 		return fmt.Errorf("恢复事务失败：%w", e)
 	}
+	claim, err := installationID(*dir)
+	if err != nil {
+		return err
+	}
+	report := func(ctx context.Context, id, status, message string) error {
+		return request(ctx, "POST", "/api/v1/agent/upgrades/"+url.PathEscape(id)+"/status", map[string]any{"status": status, "message": message, "claim_id": claim, "state_version": updater.StateVersion(status)}, nil)
+	}
+	m.ConfirmRemote = func(ctx context.Context, id, invocation string) error {
+		return request(ctx, "POST", "/api/v1/agent/upgrades/"+url.PathEscape(id)+"/status", map[string]any{"status": "confirmed", "state_version": updater.StateVersion("confirmed"), "claim_id": claim, "invocation_id": invocation, "message": "控制端已核对新版实例心跳"}, nil)
+	}
+	m.BeforeSwitch = func(ctx context.Context, id string) error { return report(ctx, id, "switching", "切换版本") }
 	lastPath := filepath.Join(*dir, "last-upgrade-id")
 	saved, _ := os.ReadFile(lastPath)
 	last := string(saved)
@@ -147,7 +160,7 @@ func run() error {
 		if err = json.Unmarshal(data, &status); err != nil {
 			return err
 		}
-		if err = call("POST", "/api/v1/agent/upgrades/"+url.PathEscape(status.ID)+"/status", map[string]string{"status": status.Status, "message": status.Message}, nil); err != nil {
+		if err = report(ctx, status.ID, status.Status, status.Message); err != nil {
 			return err
 		}
 		return os.Remove(outboxPath)
@@ -165,7 +178,7 @@ func run() error {
 		var envelope struct {
 			Item *updater.Manifest `json:"item"`
 		}
-		if e = call("GET", "/api/v1/agent/upgrades?host_id="+url.QueryEscape(*host), nil, &envelope); e != nil {
+		if e = call("POST", "/api/v1/agent/upgrades/claim", map[string]string{"claim_id": claim}, &envelope); e != nil {
 			log.Print("轮询失败：", e)
 		} else if item := envelope.Item; item != nil && item.ID != last {
 			if item.HostID != *host || item.ID == "" {
@@ -173,7 +186,7 @@ func run() error {
 			} else {
 				m.Report = func(status, message string) {
 					log.Print(message)
-					if e := call("POST", "/api/v1/agent/upgrades/"+url.PathEscape(item.ID)+"/status", map[string]string{"status": status, "message": message}, nil); e != nil {
+					if e := report(ctx, item.ID, status, message); e != nil {
 						log.Print("状态上报失败：", e)
 					}
 				}
@@ -200,6 +213,9 @@ func run() error {
 				} else if e != nil {
 					final.Status = "failed"
 					final.Message = e.Error()
+				}
+				if err := saveStatus(filepath.Join(*dir, "final-status.json"), final); err != nil {
+					return err
 				}
 				if err := saveStatus(outboxPath, final); err != nil {
 					return err
@@ -242,5 +258,34 @@ func saveBytes(path string, b []byte) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	return os.Rename(path+".tmp", path)
+	if err := os.Rename(path+".tmp", path); err != nil {
+		return err
+	}
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
+}
+
+// 由安装目录独占锁保护，重启后复用，避免领取应答丢失导致任务失联。
+func installationID(dir string) (string, error) {
+	path := filepath.Join(dir, "claim-id")
+	data, err := os.ReadFile(path)
+	if err == nil {
+		if _, err = hex.DecodeString(string(data)); err != nil || len(data) != 32 {
+			return "", fmt.Errorf("领取标识损坏")
+		}
+		return string(data), nil
+	}
+	if !os.IsNotExist(err) {
+		return "", err
+	}
+	var id [16]byte
+	if _, err = rand.Read(id[:]); err != nil {
+		return "", err
+	}
+	value := hex.EncodeToString(id[:])
+	return value, saveBytes(path, []byte(value))
 }

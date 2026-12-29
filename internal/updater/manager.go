@@ -21,12 +21,14 @@ type Service interface {
 	Invocation(context.Context, string) (string, error)
 }
 type Manager struct {
-	Dir     string
-	KeyFile string
-	Key     ed25519.PublicKey
-	Service Service
-	Query   HealthQuery
-	Report  func(string, string)
+	Dir           string
+	KeyFile       string
+	Key           ed25519.PublicKey
+	Service       Service
+	Query         HealthQuery
+	BeforeSwitch  func(context.Context, string) error
+	ConfirmRemote func(context.Context, string, string) error
+	Report        func(string, string)
 }
 type journal struct {
 	TaskID   string `json:"task_id"`
@@ -185,7 +187,7 @@ func (m *Manager) Apply(ctx context.Context, item Manifest) error {
 	if runtime.GOOS != "linux" {
 		return fmt.Errorf("升级仅支持 Linux")
 	}
-	if m.Query == nil || item.ID == "" {
+	if m.Query == nil || m.BeforeSwitch == nil || m.ConfirmRemote == nil || item.ID == "" {
 		return fmt.Errorf("缺少任务或远程健康检查")
 	}
 	if e := m.verifyRelease(item); e != nil {
@@ -264,17 +266,20 @@ func (m *Manager) Apply(ctx context.Context, item Manifest) error {
 	if e = syncDirectory(stage); e != nil {
 		return e
 	}
+	j := journal{TaskID: item.ID, Previous: previous, Next: dest}
+	if e = atomicJSON(filepath.Join(m.Dir, "transaction.json"), j); e != nil {
+		return e
+	}
+	// 先持久化恢复点，再由控制端核准窗口。拒绝时旧进程仍在运行。
+	if e = m.BeforeSwitch(ctx, item.ID); e != nil {
+		return errors.Join(fmt.Errorf("切换未获确认: %w", e), os.Remove(filepath.Join(m.Dir, "transaction.json")), syncDirectory(m.Dir))
+	}
 	if e = os.Rename(stage, dest); e != nil {
 		return e
 	}
 	if e = syncDirectory(versions); e != nil {
 		return e
 	}
-	j := journal{TaskID: item.ID, Previous: previous, Next: dest}
-	if e = atomicJSON(filepath.Join(m.Dir, "transaction.json"), j); e != nil {
-		return e
-	}
-	m.report("switching", "切换版本")
 	if e = m.switchTo(dest); e == nil {
 		e = m.Service.Restart(ctx)
 	}

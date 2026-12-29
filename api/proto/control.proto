@@ -13,9 +13,14 @@ message Manifest {
   string signature = 8;
   repeated string kernels = 9;
 }
+message ClaimUpgrade {
+  string claim_id = 1;
+}
 message CreateUpgrade {
   string host_id = 1;
   string version = 2;
+  string not_before = 3;
+  string expires_at = 4;
 }
 message Upgrade {
   string id = 1;
@@ -24,10 +29,17 @@ message Upgrade {
   string status = 4;
   string message = 5;
   string updated_at = 6;
+  string not_before = 7;
+  string expires_at = 8;
+  int32 state_version = 9;
+  bool online = 10;
 }
 message UpgradeReport {
   string status = 1;
   string message = 2;
+  string claim_id = 3;
+  int32 state_version = 4;
+  string invocation_id = 5;
 }
 message AgentConfig {
   int32 version = 1;

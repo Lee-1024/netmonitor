@@ -28,7 +28,7 @@ func TestRemoteConfirmation(t *testing.T) {
 			ctx, stop := context.WithTimeout(t.Context(), time.Second)
 			defer stop()
 			s := &restartingService{restart: reason == "restart"}
-			m := Manager{Service: s, Query: func(ctx context.Context, id string) (Health, error) {
+			m := Manager{Service: s, ConfirmRemote: func(context.Context, string, string) error { return nil }, Query: func(ctx context.Context, id string) (Health, error) {
 				if id != "task" {
 					t.Fatal(id)
 				}

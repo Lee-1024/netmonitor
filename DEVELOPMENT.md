@@ -1,12 +1,12 @@
 # Netmonitor 开发与验收台账
 
-核对日期 2026-12-29，仓库代码基线 `1ef15b4`。按 2026-12-04 系统设计第 4–9、12 节及本地 docs/development 下的 roadmap.md、acceptance.md 编号核对。原 docs 目录被 Git 忽略，本表保留编号及验收条件，随代码提交。
+核对日期 2026-12-29，仓库代码基线 `398efb5`。按 2026-12-04 系统设计第 4–9、12 节及本地 docs/development 下的 roadmap.md、acceptance.md 编号核对。原 docs 目录被 Git 忽略，本表保留编号及验收条件，随代码提交。
 
-**阶段一仍在开发，尚未通过发布验收。** 37 个工作包中 20 项完成、11 项部分完成、6 项待开发。工作包大小不同，数量不能换算为完成百分比。完成按整个工作包判定，部分完成表示已有实现或验证入口，待开发表示未找到对应实现。
+**阶段一仍在开发，尚未通过发布验收。** 37 个工作包中 21 项完成、10 项部分完成、6 项待开发。工作包大小不同，数量不能换算为完成百分比。完成按整个工作包判定，部分完成表示已有实现或验证入口，待开发表示未找到对应实现。
 
 ## 下一轮优先复查
 
-D01 按要求保留硬断电待验收，进程强制退出恢复已通过。D03 按要求暂不启动容器，保留双库实测。下一项 R03 任务控制协议。以下现场复查单独跟踪。
+D01 按要求保留硬断电待验收，进程强制退出恢复已通过。D03 按要求暂不启动容器，保留双库实测。下一项 R04 灰度与批次编排。以下现场复查单独跟踪。
 
 1. C03、P01、NET01。2026-12-29 独立探针回环 GET、POST 已通过，停止时 summary_open=1 未确定归属。仍需在原业务路径验证。按主机、源端口、目标和时间对照 HTTP 事件与关闭摘要。历史样例 47562、34714 有 GET 事件但 Host 为空，34714 还显示未观测到建立。ee9e6b6 已修复缓存 60 秒到期，实机结果待补。接收时间差不能直接当作连接持续时间。
 2. REL01、REL02。断网后恢复上传，核对积压、重传去重和丢弃计数。优先补齐双库实测证据。
@@ -38,7 +38,7 @@ D01 按要求保留硬断电待验收，进程强制退出恢复已通过。D03 
 | U04 | 实时状态与部署代理 | 完成 | TestLiveProxyReconnectAndRevocation、useLiveStatus.ts、deploy/proxy/live.conf | 现场 Nginx 未切换 |
 | R01 | 制品与信任 | 完成 | TestReleaseRotation、TestOfflineImport、TestUpgradeHostBindingAndTerminalStatus、[操作说明](deploy/README.md#离线发布和公钥轮换) | 真实安装兼容矩阵另见 V01 |
 | R02 | 本地事务更新器 | 完成 | TestManagerRollbackAndRecovery、TestUpgradeHeartbeat、TestSpoolSelfCheck、[升级健康确认](deploy/README.md#升级健康确认) | 现场 systemd 切换另见 UP03 |
-| R03 | 任务控制协议 | 部分完成 | internal/server/upgrades.go 单机任务与状态上报 | 补过期、状态版本、重复领取和审计 |
+| R03 | 任务控制协议 | 完成 | TestUpgradeMigrationAndClaimRace、TestUpgradeHostBindingAndTerminalStatus、[任务控制协议](deploy/README.md#升级任务控制协议) | 现场升级及批次取消另见 UP01、UP04 |
 | R04 | 灰度与批次编排 | 待开发 | — | 试点、并发、维护窗口、暂停取消、失败阈值与扩批 |
 | R05 | 升级管理页面 | 部分完成 | 31f71a2 试用版发布和升级入口 | 补批次预览、逐机审计与权限 |
 | R06 | 安装包与更新器恢复 | 部分完成 | deploy/install-agent.sh 与 systemd 单元 | 补 DEB、RPM、更新器自身恢复 |
@@ -129,3 +129,4 @@ D01 按要求保留硬断电待验收，进程强制退出恢复已通过。D03 
 - 2026-12-29 · U04（基于 457c485）。Go httputil 反向代理验证 SSE 首帧、重新连接同步、会话撤销后停止和再次访问 401。Chromium 只读账号在主机页收到心跳后自动更新。go test ./...、go vet ./...、go build ./...、npm test 和 npm run build 通过。未在现场 Nginx 上运行，未改变线上代理。
 - 2026-12-29 · R01（基于 ff6397c）。go test ./...、go vet ./...、go build ./...、前端 npm test 和 npm run build 通过。双架构 Linux Agent 与升级器交叉构建通过。临时密钥实测 amd64、arm64 制品签名与离线镜像导入，签名保持一致，镜像与原文件逐字节一致。覆盖新旧密钥交叠和撤销、内核限制篡改、主机缺少内核拒绝、错误架构及仓库冲突。不涉及现场密钥和服务，未执行实际安装。
 - 2026-12-29 · R02（基于 1ef15b4）· Ubuntu 20.04.6 LTS / 5.4.0-216-generic / x86_64。deploy/test-linux.ps1 退出码 0。独立临时目录验证签名下载、原子切换、本地失败及模拟控制端不可达时回滚、残留事务恢复、实际 /proc 文件匹配、队列自检与采集探针回归。日志 bin/linux-r02.log。systemd 和远程确认使用测试替身，服务端另用 SQLite 验证权限、心跳过期、模块降级及版本不符。go test ./...、go vet ./...、go build ./...、Linux amd64/arm64 Agent 及升级器构建通过。未切换现场服务，UP03 仍待验收。
+- 2026-12-29 · R03（基于 398efb5）。SQLite 旧表迁移、8 方并发领取、重开数据库、离线和过期拦截、审计失败回滚、重复上报及健康确认通过。Ubuntu 20.04.6 LTS / 5.4.0-216-generic / x86_64 隔离测试 TestManagerRollbackAndRecovery/expired 确认未重启服务且未安装目标版本，模拟服务和控制端，日志 bin/linux-r03.log。Go 全量测试、vet、构建、Linux amd64/arm64 升级器编译、前端测试及构建、临时 SQLite Chromium 三角色回归通过。未进行 PostgreSQL 实库迁移、线上任务下发或真实 systemd 切换。

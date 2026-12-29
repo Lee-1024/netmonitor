@@ -17,6 +17,10 @@ import (
 const sessionCookie = "netmonitor_session"
 
 func (p *Platform) finishOpen() (*Platform, error) {
+	if err := p.initUpgradeControl(); err != nil {
+		_ = p.Close()
+		return nil, err
+	}
 	p.ingestSlots = make(chan struct{}, 8)
 	if !p.opts.Accounts {
 		return p, nil

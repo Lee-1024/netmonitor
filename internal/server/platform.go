@@ -202,6 +202,7 @@ func (p *Platform) Handler() http.Handler {
 	api.HandleFunc("GET /api/v1/upgrades", p.upgrades)
 	api.HandleFunc("POST /api/v1/upgrades", p.createUpgrade)
 	api.HandleFunc("GET /api/v1/agent/upgrades", p.pollUpgrade)
+	api.HandleFunc("POST /api/v1/agent/upgrades/claim", p.claimUpgrade)
 	api.HandleFunc("GET /api/v1/agent/upgrades/{id}/health", p.upgradeHealth)
 	api.HandleFunc("POST /api/v1/agent/upgrades/{id}/status", p.upgradeStatus)
 	mux.Handle("/api/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
