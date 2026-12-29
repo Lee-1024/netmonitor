@@ -121,3 +121,4 @@ D01 按要求保留硬断电待验收，进程强制退出恢复已通过。后�
 - 2026-12-28 · D01 · Ubuntu 20.04.6 LTS / 5.4.0-216-generic / x86_64。测试子进程有一个已发送未确认事件和一个半写临时文件时 SIGKILL。重开队列仅恢复完整事件，重传内容逐字节一致，确认后队列为空。TestDurableRetry、TestQueueCrashRecovery、TestPriorityReserveAndReplay 通过，另复跑 C02–C06 采集与 DNS 测试。日志 bin/linux-d01.log。go test ./...、go vet ./...、go build ./...、Linux amd64/arm64 构建通过。未执行硬断电，计数不变。
 - 2026-12-28 · D02（基于 824b62c）。独立 HTTPS 测试覆盖缺少证书、正确绑定、跨主机拒绝、撤销、更新客户端证书及损坏清单拒绝。go test ./...、go vet ./...、go build ./... 和 Linux 双架构 Agent 构建通过。未切换现场服务。
 - 2026-12-28 · D03（基于 9a24986）。同一采样区间跨时区重建事件 ID 一致，SQLite 重开平台后重复写入查询仍为一条、77 字节。双库测试缺少独立实例，跳过。go test ./...、go vet ./...、go build ./...、bash -n deploy/test-replay.sh、Linux amd64 服务端测试编译通过。
+- 2026-12-29 · D03/D04（基于 88b3dfa）。未启动容器。SQLite 角色测试验证分析员导出、只读拒绝、管理操作隔离、审计不可写时拒绝下载。go test ./...、go vet ./...、go build ./...、web 下 npm test 和 npm run build 通过。未做 PostgreSQL 迁移及浏览器实测。

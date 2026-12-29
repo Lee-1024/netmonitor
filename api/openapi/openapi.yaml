@@ -57,7 +57,7 @@ paths:
     post:
       requestBody:
         required: true
-        content: {application/json: {schema: {$ref: '#/components/schemas/Credentials'}}}
+        content: {application/json: {schema: {$ref: '#/components/schemas/NewUser'}}}
       responses:
         '201':
           description: Success
@@ -87,7 +87,9 @@ paths:
         default: {description: Request failed}
   /api/v1/events:
     get:
+      description: Maximum range 31 days. JSON export requires admin or analyst and writes an audit record before download.
       parameters:
+        - {name: export, in: query, required: false, schema: {type: string, enum: [json]}}
         - {name: host_id, in: query, required: false, schema: {type: string}}
         - {name: kind, in: query, required: false, schema: {type: string}}
         - {name: state, in: query, required: false, schema: {type: string}}
@@ -238,12 +240,19 @@ components:
       required: [accounts, username]
       properties:
         accounts: {type: boolean}
+        role: {type: string}
         username: {type: string}
     Username:
       type: object
       required: [username]
       properties:
         username: {type: string}
+    NewUser:
+      allOf:
+        - {$ref: '#/components/schemas/Credentials'}
+        - type: object
+          properties:
+            role: {type: string, enum: [admin, analyst, viewer], default: viewer}
     Credentials:
       type: object
       required: [username, password]

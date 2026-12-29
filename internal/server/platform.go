@@ -177,7 +177,8 @@ func (p *Platform) Handler() http.Handler {
 	})
 	api := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/session", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]any{"accounts": p.opts.Accounts, "username": p.sessionUser(r)})
+		user := p.sessionUser(r)
+		writeJSON(w, 200, map[string]any{"accounts": p.opts.Accounts, "username": user, "role": p.role(r, user)})
 	})
 	if p.opts.Accounts {
 		mux.HandleFunc("POST /api/v1/login", p.login)
@@ -204,7 +205,12 @@ func (p *Platform) Handler() http.Handler {
 		host, admin := p.authorized(r)
 		agentRoute := strings.HasPrefix(r.URL.Path, "/api/v1/agent/")
 		if p.opts.Accounts && !agentRoute {
-			admin = p.sessionUser(r) != ""
+			user := p.sessionUser(r)
+			admin = user != ""
+			if admin && !allowedConsole(p.role(r, user), r) {
+				writeJSON(w, 403, map[string]string{"error": "当前角色无权执行此操作"})
+				return
+			}
 		}
 		if (agentRoute && host == "") || (!agentRoute && !admin) {
 			writeJSON(w, 401, map[string]string{"error": "身份凭据无效或无权访问"})

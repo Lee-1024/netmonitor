@@ -1,9 +1,11 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"netmonitor/api/v1"
 	"strconv"
 	"strings"
@@ -51,6 +53,27 @@ func (p *Platform) ingest(w http.ResponseWriter, r *http.Request) {
 
 // events 使用参数化查询和 seq 游标；当前 q 仅在受限窗口扫描，避免无限请求。
 func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
+	params, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": "查询编码无效"})
+		return
+	}
+	for name, values := range params {
+		switch name {
+		case "host_id", "kind", "state", "q", "limit", "before", "from", "to", "request_id", "http_status", "local_port", "remote_port", "dns_domain", "dns_phase", "dns_match", "direction", "process", "tcp_outcome", "process_key", "udp_direction", "export":
+		default:
+			writeJSON(w, 400, map[string]string{"error": "未知筛选参数"})
+			return
+		}
+		if len(values) != 1 {
+			writeJSON(w, 400, map[string]string{"error": "筛选参数重复"})
+			return
+		}
+	}
+	if params.Has("export") && params.Get("export") != "json" {
+		writeJSON(w, 400, map[string]string{"error": "仅支持 JSON 导出"})
+		return
+	}
 	limit := 100
 	if raw := r.URL.Query().Get("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
@@ -79,6 +102,16 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 	if bounds[0].IsZero() && bounds[1].IsZero() {
 		bounds[1] = time.Now().UTC()
 		bounds[0] = bounds[1].Add(-24 * time.Hour)
+	}
+	if bounds[0].IsZero() {
+		bounds[0] = bounds[1].Add(-24 * time.Hour)
+	}
+	if bounds[1].IsZero() {
+		bounds[1] = time.Now().UTC()
+	}
+	if !bounds[0].Before(bounds[1]) || bounds[1].Sub(bounds[0]) > 31*24*time.Hour {
+		writeJSON(w, 400, map[string]string{"error": "查询区间须大于零且不超过 31 天"})
+		return
 	}
 	var before int64
 	if raw := r.URL.Query().Get("before"); raw != "" {
@@ -122,7 +155,6 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 			ports[side] = ":" + strconv.Itoa(port)
 		}
 	}
-	params := r.URL.Query()
 	domain := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(params.Get("dns_domain")), "."))
 	dnsPhase := params.Get("dns_phase")
 	kind := params.Get("kind")
@@ -169,7 +201,9 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "进程或方向筛选无效"})
 		return
 	}
-	items, next, err := p.queryEvents(r.Context(), bounds, map[string]string{
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	items, next, err := p.queryEvents(ctx, bounds, map[string]string{
 		"host_id": params.Get("host_id"), "kind": kind, "state": params.Get("state"),
 		"dns_domain": domain, "dns_match": match, "dns_phase": dnsPhase,
 		"direction": direction, "process": process,
@@ -182,6 +216,22 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		p.failure(w, err)
 		return
+	}
+	if params.Has("export") {
+		actor := "admin_token"
+		if p.opts.Accounts {
+			actor = p.sessionUser(r)
+			if actor == "" {
+				writeJSON(w, 401, map[string]string{"error": "登录已过期"})
+				return
+			}
+		}
+		audit, _ := json.Marshal(map[string]any{"actor": actor, "host_id": params.Get("host_id"), "kind": kind, "from": bounds[0], "to": bounds[1], "before": before, "count": len(items)})
+		if _, err = p.db.ExecContext(ctx, p.bind("INSERT INTO audit(at,action,object) VALUES(?,?,?)"), time.Now().UTC().Format(time.RFC3339Nano), "events_export", string(audit)); err != nil {
+			p.failure(w, err)
+			return
+		}
+		w.Header().Set("Content-Disposition", `attachment; filename="events.json"`)
 	}
 	writeJSON(w, 200, map[string]any{"items": items, "next_cursor": next})
 }
