@@ -1,6 +1,6 @@
 import {ProcessDetail} from './ProcessDetail';
 import { LocalDateTime } from "./LocalDateTime";
-import { Button, Collapse, Form, Input, Progress, Select, Table } from "antd";
+import { Button, Popover, Collapse, Form, Input, Progress, Select, Table } from "antd";
 import {useEffect, useState} from 'react';
 import {Pagination} from './Pagination';
 
@@ -21,7 +21,22 @@ type Props = {
 };
 
 const show = (value: unknown) => String(value ?? '—');
-import {displayTime as time,readView,saveView} from './viewState';
+import {displayTime as time,readView,saveView,viewHash} from './viewState';
+
+function Evidence({host,candidate,range}:{host:string;candidate:Row;range:{from:string;to:string}}){
+  if(typeof candidate?.domain!=='string'||!candidate.domain)return null;
+  const confidence: Record<string,string>={client_address:'同一客户端地址',host_only:'仅主机级匹配',shared_address:'多个域名共享地址'};
+  const source: Record<string,string>={matched_dns:'查询与应答匹配',local_stub:'本地解析器'};
+  const path=viewHash(2,{host_id:host,kind:'dns_packet',dns_domain:candidate.domain,...range});
+  return <Popover trigger="click" title={candidate.domain} content={<>
+    <p>解析器 {show(candidate.resolver)} · {show(candidate.transport)}</p>
+    <p>{source[String(candidate.source)]??'来源未知'} · {confidence[String(candidate.confidence)]??'关联范围未知'}</p>
+    <p>观测于 {time(String(candidate.observed_at))}<br/>过期于 {time(String(candidate.expires_at))}</p>
+    <a href={path}>检索同主机 DNS 报文</a>
+  </>}>
+    <Button type="link" size="small">{candidate.domain}</Button>
+  </Popover>
+}
 
 function LatestUDP({hosts, host}: {hosts: Row[]; host: string}) {
   return <div className="network-note">
@@ -145,6 +160,7 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
       {rangeError && <p role="alert">{rangeError}</p>}
     </Form>}]} />}
     </div>
+    {mode==='connections'&&<p className="network-note">TCP 字节来自关闭时的内核计数，重传以段计。缺失计数显示为“—”。点击候选域名可核对解析证据，候选域名不能证明实际访问。</p>}
     {mode === 'udp' && credential && <LatestUDP hosts={hosts} host={host}/>}
     {error ? <p className="network-note" role="alert">{error}</p> :
       !credential ? <p className="network-note">请先配置管理凭据。</p> :
@@ -162,8 +178,8 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
             ...(mode === 'connections' ? [
               {title: '对端', render: (_: unknown, {payload}: typeof items[number]) => show(payload.remote)},
               {title: 'HTTP 首请求', render: (_: unknown, {payload}: typeof items[number]) => [payload.http_method, payload.http_host].filter(value => typeof value === 'string' && value).join(' · ') || '—'},
-              {title: 'DNS 候选域名', render: (_: unknown, {payload}: typeof items[number]) =>
-                Array.isArray(payload.dns_candidates) ? payload.dns_candidates.map(candidate => candidate?.domain).filter(name => typeof name === 'string').join('、') || '—' : '—'},
+              {title: 'DNS 候选域名', render: (_: unknown, {payload,host_id}: typeof items[number]) =>
+                Array.isArray(payload.dns_candidates)&&payload.dns_candidates.length ? payload.dns_candidates.map((candidate,i) => <Evidence key={i} host={host_id} candidate={candidate} range={range}/>) : '—'},
               {title: '方向', render: (_: unknown, {payload}: typeof items[number]) => payload.initiator ? '出站' : payload.receiver ? '入站' : '未识别'},
               {title: 'TCP 建立', render: (_: unknown, {payload}: typeof items[number]) => {
                 if (payload.outcome === 'establishment_not_observed') return '未观测到建立';

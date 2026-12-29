@@ -21,6 +21,16 @@ def check(base, password, token):
         assert api.post("/api/v1/agent/events", headers={"Authorization": "Bearer " + token},
                         data={"events": [{"id": "child", "kind": "exec", "payload": {"comm": "child", "pid": 46,
                         "parent_key": "a"*64, "parent_pid": 45, "process_key": "c"*64}}]}).ok
+        rows = [{"id": str(i), "kind": "connection_summary", "payload": {
+            "local": "127.0.0.1:" + str(40000+i), "remote": "127.0.0.1:80",
+            "dns_candidates": [{"domain": "link.test", "resolver": "127.0.0.53:53",
+                                "transport": "tcp", "source": "matched_dns", "confidence": "client_address"}]
+        }} for i in range(101)]
+        rows.append({"id": "dns", "kind": "dns_packet", "payload": {
+            "questions": [{"name": "link.test."}], "response": True, "rcode": 0}})
+        for batch in (rows[:100], rows[100:]):
+            assert api.post("/api/v1/agent/events", headers={"Authorization": "Bearer " + token},
+                            data={"events": batch}).ok
         for role in ("admin", "analyst", "viewer"):
             page = browser.new_page(timezone_id="Asia/Shanghai")
             page.set_default_timeout(8000)
@@ -51,6 +61,18 @@ def check(base, password, token):
             page.get_by_text("查看同一时间窗的连接").click()
             page.wait_for_url("**/*#page=4*")
             assert "process=" + "c"*64 in page.url and "from=" in page.url and "to=" in page.url
+            if role == "admin":
+                page.goto(base + "/#page=4")
+                expect(page.get_by_text("127.0.0.1:40100", exact=True)).to_be_visible()
+                page.get_by_role("button", name="下一页").click()
+                expect(page.get_by_text("127.0.0.1:40000", exact=True)).to_be_visible()
+                expect(page.get_by_text("127.0.0.1:40100", exact=True)).to_have_count(0)
+                page.get_by_role("button", name="上一页").click()
+                expect(page.get_by_text("127.0.0.1:40100", exact=True)).to_be_visible()
+                page.get_by_role("button", name="link.test").first.click()
+                page.get_by_text("检索同主机 DNS 报文").click()
+                expect(page.get_by_text("应答 · link.test. · RCODE 0")).to_be_visible()
+                assert "host_id=local" in page.url and "dns_domain=link.test" in page.url
             page.close()
             print(role, "passed")
         browser.close()

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"strconv"
 	"syscall"
 	"testing"
 	"time"
@@ -32,6 +33,24 @@ func TestPrivilegedTCPLifecycle(t *testing.T) {
 	defer cancel()
 	ctx, modules := WithModules(ctx)
 	ctx = WithProcessIdentity(ctx, os.DirFS("/proc"), "test")
+	requests := make(chan HTTPPreview, 8)
+	ctx = WithHTTPPreview(ctx, "", func(e HTTPPreview) error {
+		if e.Destination == addr && e.Kind == "http_request" {
+			select {
+			case requests <- e:
+			case <-ctx.Done():
+			}
+		}
+		return nil
+	})
+	ctx, err = WithHTTPPorts(ctx, strconv.Itoa(ln.Addr().(*net.TCPAddr).Port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	packetDone := make(chan error, 1)
+	go func() {
+		packetDone <- WatchDNS(ctx, func() {}, func(DNSPacket) error { return nil }, func(UDPFlow) error { return nil })
+	}()
 	done := make(chan error, 1)
 	accepts := make(chan TCPAcceptEvent, 16)
 	summaries := make(chan ConnectionSummary, 16)
@@ -54,10 +73,12 @@ func TestPrivilegedTCPLifecycle(t *testing.T) {
 	}()
 	for {
 		states, _ := modules.Snapshot()
-		if states["tcp_state"].Status == "active" && states["tcp_accept"].Status == "active" {
+		if states["tcp_state"].Status == "active" && states["tcp_accept"].Status == "active" && states["packet"].Status == "active" {
 			break
 		}
 		select {
+		case err := <-packetDone:
+			t.Fatal(err)
 		case err := <-done:
 			t.Fatal("probe stopped", err)
 		case <-ctx.Done():
@@ -133,11 +154,20 @@ func TestPrivilegedTCPLifecycle(t *testing.T) {
 	defer server.Close()
 	go server.Serve(ln)
 	for _, method := range []string{"GET", "POST"} {
-		cmd := exec.CommandContext(ctx, "curl", "-q", "--noproxy", "*", "-fsS", "--max-time", "2", "-X", method, "-w", "%{http_code}", "http://"+addr+"/")
+		cmd := exec.CommandContext(ctx, "curl", "-q", "--noproxy", "*", "-fsS", "--max-time", "2", "-H", "Host: lifecycle.test", "-X", method, "-w", "%{http_code}", "http://"+addr+"/")
 		if data, err := cmd.CombinedOutput(); err != nil || string(data) != "204" {
 			t.Fatalf("%s: %s %v", method, data, err)
 		}
 		summary := next(cmd.Process.Pid)
+		select {
+		case req := <-requests:
+			if req.Source != summary.Local || req.Method != method || req.Host != "lifecycle.test" || summary.HTTPHost != req.Host || summary.HTTPMethod != method {
+				t.Fatalf("request=%+v summary=%+v", req, summary)
+			}
+			t.Log(method, summary.Local, summary.HTTPHost, "matched")
+		case <-ctx.Done():
+			t.Fatal("missing HTTP request", method)
+		}
 		if summary.Outcome != "established_observed" {
 			t.Fatalf("%s: %+v", method, summary)
 		}
@@ -171,6 +201,9 @@ func TestPrivilegedTCPLifecycle(t *testing.T) {
 		t.Fatalf("refused: %+v", s)
 	}
 	cancel()
+	if err := <-packetDone; err != nil {
+		t.Fatal(err)
+	}
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
