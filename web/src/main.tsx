@@ -7,6 +7,7 @@ import './style.css';
 import {Pagination} from './Pagination';
 import {Interfaces} from './interfaces';
 import {NetworkView} from './networkViews';
+import {useLiveStatus} from './useLiveStatus';
 import {AccountGate, UsersPage} from './accounts';
 import {HTTPAnalysis} from './HTTPAnalysis';
 import {HostHealth,ProcessDetail} from './ProcessDetail';
@@ -36,6 +37,8 @@ function App({username, accountControls,role}: {role?:string;username?: string; 
  const [manifest,setManifest]=useState(''),[importing,setImporting]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[detail,setDetail]=useState<Row|null>(null),[host,setHost]=useState(f.host_id??''),[kind,setKind]=useState(f.kind??''),[query,setQuery]=useState(f.q??''),[filter,setFilter]=useState(f.q??''),[pagesSeen,setPagesSeen]=useState(['']),[next,setNext]=useState(''),[version,setVersion]=useState(''),[target,setTarget]=useState(''),[sending,setSending]=useState(false);
  useEffect(()=>{if(page===2)saveView(page,{host_id:host,kind,q:filter,...range})},[page,host,kind,filter,range]);
+ const refreshLive=React.useCallback(()=>refresh(n=>n+1),[]);
+ const live=useLiveStatus([0,1,8].includes(page)&&Boolean(username||token),username?'':token,refreshLive);
  const cursor = pagesSeen.at(-1) ?? '';
  async function api(path:string,init:RequestInit={}){const r=await fetch('/api/v1/'+path,{...init,headers:{...(token&&!username?{Authorization:`Bearer ${token}`} : {}),'Content-Type':'application/json',...init.headers}});if(r.status===403)throw new Error('当前角色无权执行此操作');if(r.status===401)throw new Error('请重新登录或检查访问令牌');if(!r.ok){const body=await r.text();throw new Error(`请求失败 (${r.status})：${body||'请检查服务和管理员令牌'}`);}return r.json();}
  useEffect(()=>{setHosts([]);setEvents([]);setStats({});setReleases([]);setUpgrades([]);setDetail(null);setNext('');setPagesSeen(['']);setNotice('');},[token]);
@@ -63,6 +66,7 @@ function App({username, accountControls,role}: {role?:string;username?: string; 
  return <>
  <ConsoleLayout page={page} onNavigate={setPage} onRefresh={()=>refresh(value=>value+1)}
   refreshing={busy} role={role} authenticated={Boolean(username)} accountControls={accountControls}>
+ {live&&<p className="network-note" role="status">{live}</p>}
  {!username&&<><details className="auth" open={!token || undefined}><summary>连接与访问凭据 <span>{token?'已配置令牌':'未配置令牌'}</span></summary><Form onFinish={()=>{sessionStorage.setItem('netmonitor-token',draft);setToken(draft)}}><label className="field-text">管理员令牌<Input.Password value={draft} onChange={e=>setDraft(e.target.value)} autoComplete="off" placeholder="Bearer token"/></label><Button type="primary" htmlType="submit">保存并连接</Button><Button onClick={()=>{sessionStorage.removeItem('netmonitor-token');setToken('');setDraft('')}}>清除</Button></Form><p>令牌仅保存在当前标签页的会话存储中。演示环境请勿直接暴露到公网；当前使用单一管理员凭据，持有者可管理所有主机与升级。生产部署需配置 HTTPS 和访问控制。</p></details>{!token&&<Alert className="feedback" type="info" title="请先配置管理员令牌"/>}</>}{error&&<Alert className="feedback" type="error" showIcon title={error}/>}{notice&&<Alert className="feedback" type="success" showIcon title={notice}/>}
  {!canOpen(page,role,Boolean(username))&&<Alert type="warning" title="页面不存在或当前账号无权访问"/>}
  {page===0&&<><section className="metrics">{[['已登记主机',stats.hosts,'主机资产'],['已保留事件',stats.events,'持久化采集记录'],['最近事件',date(stats.last_event_at),'服务端接收时间']].map(([label,value,sub])=><article key={String(label)}><Statistic title={String(label)} value={busy ? "…" : String(value ?? "—")}/><small>{String(sub)}</small></article>)}</section><section className="panel"><div className="panel-head"><div><h2>主机状态</h2><p>已登记 Agent 的最近心跳与运行版本</p></div><Button onClick={()=>setPage(1)}>全部主机</Button></div>{table(hosts.slice(0,6),[['host_id','主机标识'],['status','状态'],['version','Agent 版本'],['last_seen','最近上报']])}</section></>}

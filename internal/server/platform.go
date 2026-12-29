@@ -31,6 +31,7 @@ type PlatformOptions struct {
 	MaxEvents                                                                                          int
 }
 type Platform struct {
+	hostRevision      atomic.Uint64
 	ingestBatches     atomic.Uint64
 	ingestSlow        atomic.Uint64
 	ingestTotalMS     atomic.Uint64
@@ -191,6 +192,7 @@ func (p *Platform) Handler() http.Handler {
 	api.HandleFunc("GET /api/v1/events", p.events)
 	api.HandleFunc("GET /api/v1/connection-trends", p.connectionTrends)
 	api.HandleFunc("GET /api/v1/hosts", p.hosts)
+	api.HandleFunc("GET /api/v1/live", p.live)
 	api.HandleFunc("GET /api/v1/agent/config", p.agentConfig)
 	api.HandleFunc("GET /api/v1/agent-config", p.agentConfig)
 	api.HandleFunc("PUT /api/v1/agent-config", p.agentConfig)
@@ -256,5 +258,6 @@ func (p *Platform) heartbeat(w http.ResponseWriter, r *http.Request) {
 		p.failure(w, err)
 		return
 	}
+	p.hostRevision.Add(1)
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }

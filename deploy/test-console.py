@@ -73,6 +73,12 @@ def check(base, password, token):
                 page.get_by_text("检索同主机 DNS 报文").click()
                 expect(page.get_by_text("应答 · link.test. · RCODE 0")).to_be_visible()
                 assert "host_id=local" in page.url and "dns_domain=link.test" in page.url
+            if role == "viewer":
+                page.goto(base + "/#page=1")
+                expect(page.get_by_text("主机实时状态已连接")).to_be_visible()
+                assert api.post("/api/v1/agent/heartbeat", headers={"Authorization": "Bearer " + token},
+                                data={"status":"online","version":"live-check"}).ok
+                expect(page.get_by_text("live-check", exact=True)).to_be_visible(timeout=12000)
             page.close()
             print(role, "passed")
         browser.close()

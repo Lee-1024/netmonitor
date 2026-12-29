@@ -214,7 +214,7 @@ func allowedConsole(role string, r *http.Request) bool {
 	switch r.URL.Path {
 	case "/api/v1/events":
 		return !r.URL.Query().Has("export") || role == "analyst"
-	case "/api/v1/hosts", "/api/v1/stats", "/api/v1/connection-trends", "/api/v1/releases", "/api/v1/upgrades":
+	case "/api/v1/live", "/api/v1/hosts", "/api/v1/stats", "/api/v1/connection-trends", "/api/v1/releases", "/api/v1/upgrades":
 		return true
 	}
 	return false

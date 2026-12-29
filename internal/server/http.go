@@ -46,7 +46,18 @@ func RunHandler(ctx context.Context, address string, logger *slog.Logger, handle
 }
 
 func serveListener(ctx context.Context, listener net.Listener, logger *slog.Logger, handler http.Handler, cert, key string, tlsConfig *tls.Config) error {
-	srv := &http.Server{TLSConfig: tlsConfig, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
+	// 终止长期订阅，同时允许普通请求在 Shutdown 期限内完成。
+	wrapped := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/live" {
+			stream, cancel := context.WithCancel(r.Context())
+			defer cancel()
+			stop := context.AfterFunc(ctx, cancel)
+			defer stop()
+			r = r.WithContext(stream)
+		}
+		handler.ServeHTTP(w, r)
+	})
+	srv := &http.Server{TLSConfig: tlsConfig, Handler: wrapped, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
 	done := make(chan error, 1)
 	go func() {
 		if cert != "" {

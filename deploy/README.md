@@ -13,6 +13,15 @@ go build -o bin/server ./cmd/server
 
 ```nginx
 location / { try_files $uri $uri/ /index.html; }
+location = /api/v1/live {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_buffering off;
+    proxy_cache off;
+    gzip off;
+    proxy_read_timeout 60s;
+}
 location /api/ { proxy_pass http://127.0.0.1:8080; }
 location /artifacts/ { proxy_pass http://127.0.0.1:8080; }
 ```
@@ -127,3 +136,5 @@ Agent 和 Updater 均添加 `--client-cert client.pem --client-key client.key`�
 升级时原有账号保留管理员权限。新建账号默认只读，可查询主机、事件、趋势与版本任务列表。分析员还可下载本页事件，管理员可维护账号、主机配置和升级任务。管理员令牌模式保留管理权限。事件查询默认最近 24 小时，最长 31 天。使用 export=json 导出时沿用当前筛选和游标重新查询，最多 500 条，实时新增数据可能改变结果。audit 表的 events_export 记录操作者、目标主机、类型、时间范围、游标和条数，不保存关键词或事件正文。审计失败时不返回文件。
 
 主机 clock_offset_ms 使用 Agent 心跳 sent_at 减去服务端接收时间，正值表示发送时间领先。单向网络延迟会降低估算值，不能作为精确校时依据。旧版 Agent 不显示时差，在线状态仍按服务端接收时间判断。
+
+实时状态端点 GET /api/v1/live 直连 Go，代理配置见 deploy/proxy/live.conf。总览、主机和网卡页首次连接及重连时重新查询当前状态。服务端每 5 秒检查会话和主机变更，空闲时最多 30 秒通知一次刷新。断线重试间隔从 1 秒增长到最多 30 秒，收到 401 或 403 后停止重试。流只传刷新信号，历史事件仍通过事件检索查询。

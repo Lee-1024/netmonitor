@@ -126,6 +126,17 @@ paths:
           description: Success
           content: {application/json: {schema: {$ref: '#/components/schemas/Object'}}}
         default: {description: Request failed}
+  /api/v1/live:
+    get:
+      description: Stream host refresh notifications. Always reload current data on connection.
+      responses:
+        '200':
+          description: Initial sync, updates and keepalive comments
+          content:
+            text/event-stream:
+              schema: {type: string}
+        '401': {description: Login required}
+        '403': {description: Forbidden}
   /api/v1/hosts:
     get:
       responses:

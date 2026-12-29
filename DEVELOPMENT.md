@@ -1,12 +1,12 @@
 # Netmonitor 开发与验收台账
 
-核对日期 2026-12-29，仓库代码基线 `1400dc1`。按 2026-12-04 系统设计第 4–9、12 节及本地 docs/development 下的 roadmap.md、acceptance.md 编号核对。原 docs 目录被 Git 忽略，本表保留编号及验收条件，随代码提交。
+核对日期 2026-12-29，仓库代码基线 `457c485`。按 2026-12-04 系统设计第 4–9、12 节及本地 docs/development 下的 roadmap.md、acceptance.md 编号核对。原 docs 目录被 Git 忽略，本表保留编号及验收条件，随代码提交。
 
-**阶段一仍在开发，尚未通过发布验收。** 37 个工作包中 17 项完成、14 项部分完成、6 项待开发。工作包大小不同，数量不能换算为完成百分比。完成按整个工作包判定，部分完成表示已有实现或验证入口，待开发表示未找到对应实现。
+**阶段一仍在开发，尚未通过发布验收。** 37 个工作包中 18 项完成、13 项部分完成、6 项待开发。工作包大小不同，数量不能换算为完成百分比。完成按整个工作包判定，部分完成表示已有实现或验证入口，待开发表示未找到对应实现。
 
 ## 下一轮优先复查
 
-D01 按要求保留硬断电待验收，进程强制退出恢复已通过。D03 按要求暂不启动容器，保留双库实测。下一项 U04。以下现场复查单独跟踪。
+D01 按要求保留硬断电待验收，进程强制退出恢复已通过。D03 按要求暂不启动容器，保留双库实测。下一项 R01 制品与信任。以下现场复查单独跟踪。
 
 1. C03、P01、NET01。2026-12-29 独立探针回环 GET、POST 已通过，停止时 summary_open=1 未确定归属。仍需在原业务路径验证。按主机、源端口、目标和时间对照 HTTP 事件与关闭摘要。历史样例 47562、34714 有 GET 事件但 Host 为空，34714 还显示未观测到建立。ee9e6b6 已修复缓存 60 秒到期，实机结果待补。接收时间差不能直接当作连接持续时间。
 2. REL01、REL02。断网后恢复上传，核对积压、重传去重和丢弃计数。优先补齐双库实测证据。
@@ -35,7 +35,7 @@ D01 按要求保留硬断电待验收，进程强制退出恢复已通过。D03 
 | U01 | 布局、认证与统一筛选 | 完成 | viewState.ts、tools/consoletypes、deploy/test-console.py | — |
 | U02 | 总览、主机及进程详情 | 完成 | ProcessDetail.tsx、family_key、deploy/test-console.py | 单次展示最多 500 条并提示截断 |
 | U03 | 通信与 DNS 查询 | 完成 | TestPrivilegedTCPLifecycle、deploy/test-console.py、Evidence | 历史异常另列 NET01 |
-| U04 | 实时状态与部署代理 | 部分完成 | deploy/README.md 有代理部署说明 | 补 SSE、断线恢复与代理联调 |
+| U04 | 实时状态与部署代理 | 完成 | TestLiveProxyReconnectAndRevocation、useLiveStatus.ts、deploy/proxy/live.conf | 现场 Nginx 未切换 |
 | R01 | 制品与信任 | 部分完成 | internal/updater/manifest.go 签名和摘要 | 补密钥轮换、兼容矩阵和离线仓库 |
 | R02 | 本地事务更新器 | 部分完成 | internal/updater/manager.go 切换日志、恢复和回滚 | 补探针、队列自检和远程健康确认 |
 | R03 | 任务控制协议 | 部分完成 | internal/server/upgrades.go 单机任务与状态上报 | 补过期、状态版本、重复领取和审计 |
@@ -126,3 +126,4 @@ D01 按要求保留硬断电待验收，进程强制退出恢复已通过。D03 
 - 2026-12-29 · U01（基于 202a3ee）。npm test 8 项和 npm run build 通过。python deploy/test-console.py bin/console-check.exe 在临时 SQLite + Chromium 实测管理员、分析员和只读登录、刷新恢复关键词、时区、管理入口、越权链接和 JSON 下载。筛选链接仅保存白名单字段，游标重置。
 - 2026-12-29 · U02（基于 b744147）。主机详情展示模块影响，进程关系按同主机身份键查找，进程到连接沿用时间范围。Chromium 三角色经事件详情进入子进程，核对父 PID、连接链接及起止时间。Go 全量测试、vet、构建、前端测试及构建通过。仅在临时 SQLite 库验证。
 - 2026-12-29 · U03 · Ubuntu 20.04.6 LTS / 5.4.0-216-generic / x86_64。GET 35582、POST 35590 均返回 204，lifecycle.test 与方法及源端点匹配关闭摘要，发起和接收 PID 匹配。summary_discarded=0，summary_open=1，未确认未关闭项归属。日志 bin/linux-u03.log。前端单测、构建和 Chromium 101 条 SQLite 测试数据前后翻页、按同主机域名下钻通过。未覆盖 HTTPS 或原业务部署。
+- 2026-12-29 · U04（基于 457c485）。Go httputil 反向代理验证 SSE 首帧、重新连接同步、会话撤销后停止和再次访问 401。Chromium 只读账号在主机页收到心跳后自动更新。go test ./...、go vet ./...、go build ./...、npm test 和 npm run build 通过。未在现场 Nginx 上运行，未改变线上代理。
