@@ -60,7 +60,7 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 	}
 	for name, values := range params {
 		switch name {
-		case "host_id", "kind", "state", "q", "limit", "before", "from", "to", "request_id", "http_status", "local_port", "remote_port", "dns_domain", "dns_phase", "dns_match", "direction", "process", "tcp_outcome", "process_key", "udp_direction", "export":
+		case "host_id", "kind", "state", "q", "limit", "before", "from", "to", "request_id", "http_status", "local_port", "remote_port", "dns_domain", "dns_phase", "dns_match", "direction", "process", "tcp_outcome", "process_key", "family_key", "udp_direction", "export":
 		default:
 			writeJSON(w, 400, map[string]string{"error": "未知筛选参数"})
 			return
@@ -184,6 +184,11 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 		}
 		kind = "connection_summary"
 	}
+	family := strings.ToLower(params.Get("family_key"))
+	if family != "" && (params.Get("host_id") == "" || len(family) != 64 || strings.Trim(family, "0123456789abcdef") != "") {
+		writeJSON(w, 400, map[string]string{"error": "进程关系需要主机和完整身份键"})
+		return
+	}
 	processKey := strings.ToLower(strings.TrimSpace(params.Get("process_key")))
 	if processKey != "" && (len(processKey) != 64 || strings.Trim(processKey, "0123456789abcdef") != "") {
 		writeJSON(w, 400, map[string]string{"error": "进程标识须为 64 位十六进制字符串"})
@@ -207,8 +212,8 @@ func (p *Platform) events(w http.ResponseWriter, r *http.Request) {
 		"host_id": params.Get("host_id"), "kind": kind, "state": params.Get("state"),
 		"dns_domain": domain, "dns_match": match, "dns_phase": dnsPhase,
 		"direction": direction, "process": process,
-		"tcp_outcome":   outcome,
-		"process_key":   processKey,
+		"tcp_outcome": outcome,
+		"process_key": processKey, "family_key": family,
 		"http_status":   httpStatus,
 		"request_id":    requestID,
 		"udp_direction": udpDirection,

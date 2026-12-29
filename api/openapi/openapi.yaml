@@ -107,6 +107,7 @@ paths:
         - {name: direction, in: query, required: false, schema: {type: string}}
         - {name: process, in: query, required: false, schema: {type: string}}
         - {name: tcp_outcome, in: query, required: false, schema: {type: string}}
+        - {name: family_key, in: query, required: false, description: Requires host_id and matches process or parent identity, schema: {type: string, pattern: "^[0-9a-fA-F]{64}$"}}
         - {name: process_key, in: query, required: false, schema: {type: string}}
         - {name: udp_direction, in: query, required: false, schema: {type: string}}
         - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 500}}

@@ -1,3 +1,4 @@
+import {ProcessDetail} from './ProcessDetail';
 import { LocalDateTime } from "./LocalDateTime";
 import { Button, Collapse, Form, Input, Progress, Select, Table } from "antd";
 import {useEffect, useState} from 'react';
@@ -176,13 +177,13 @@ export function NetworkView({mode, hosts, revision, credential, request}: Props)
               {title: '重传段数', render: (_: unknown, {payload}: typeof items[number]) => show((payload.tcp_bytes as {retransmitted_segments?: number} | undefined)?.retransmitted_segments)},
               {title: 'TCP 接收（B）', render: (_: unknown, {payload}: typeof items[number]) => show((payload.tcp_bytes as {received?: number} | undefined)?.received)},
             ] : []),
-            {title: '进程', render: (_, {payload}) => {
+            {title: '进程', render: (_, {payload,host_id}) => {
               const actors = [payload.initiator, payload.receiver, ...(Array.isArray(payload.owners) ? payload.owners : [])]
                 .map(value => ({name: actor(value), key: actorKey(value)})).filter(value => value.name);
               return actors.length ? actors.map(({name, key}, index) => <span key={index}>
                 {index > 0 && ' / '}
                 {mode === 'connections' && key
-                  ? <Button type="link" size="small" title={key} onClick={() => {setProcess(key); setPagesSeen(['']);}}>{name}</Button>
+                  ? <><Button type="link" size="small" title={key} onClick={() => {setProcess(key); setPagesSeen(['']);}}>{name}</Button><ProcessDetail host={host_id} identity={key} from={range.from} to={range.to} request={request}/></>
                   : name}
               </span>) : '—';
             }},

@@ -168,6 +168,15 @@ func (p *Platform) queryEvents(ctx context.Context, bounds [2]time.Time, filters
 		}
 		args = append(args, value)
 	}
+	if family := filters["family_key"]; family != "" {
+		query += " AND kind IN ('exec','process_snapshot','process_exit')"
+		if p.analytics != nil {
+			query += " AND (JSONExtractString(payload,'process_key')=? OR JSONExtractString(payload,'parent_key')=?)"
+		} else {
+			query += " AND (json_extract(payload,'$.process_key')=? OR json_extract(payload,'$.parent_key')=?)"
+		}
+		args = append(args, family, family)
+	}
 	if clause, values := processCondition(p.analytics != nil, filters["process_key"], filters["process"]); clause != "" {
 		query += " AND " + clause
 		args = append(args, values...)

@@ -17,7 +17,10 @@ def check(base, password, token):
         for role in ("analyst", "viewer"):
             assert api.post("/api/v1/users", data={"username": role, "password": password, "role": role}).ok
         assert api.post("/api/v1/agent/events", headers={"Authorization": "Bearer " + token},
-                        data={"events": [{"id": "test", "kind": "exec", "payload": {"comm": "testcmd"}}]}).ok
+                        data={"events": [{"id": "test", "kind": "exec", "payload": {"comm": "testcmd", "process_key": "a"*64, "pid": 45, "parent_key": "b"*64, "parent_pid": 44}}]}).ok
+        assert api.post("/api/v1/agent/events", headers={"Authorization": "Bearer " + token},
+                        data={"events": [{"id": "child", "kind": "exec", "payload": {"comm": "child", "pid": 46,
+                        "parent_key": "a"*64, "parent_pid": 45, "process_key": "c"*64}}]}).ok
         for role in ("admin", "analyst", "viewer"):
             page = browser.new_page(timezone_id="Asia/Shanghai")
             page.set_default_timeout(8000)
@@ -25,7 +28,7 @@ def check(base, password, token):
             page.locator('input[autocomplete=username]').fill(role)
             page.locator('input[type=password]').fill(password)
             page.get_by_role("button", name="登 录").click()
-            expect(page.get_by_text("testcmd", exact=True)).to_be_visible()
+            expect(page.get_by_text("testcmd (PID 45)", exact=True)).to_be_visible()
             page.reload()
             expect(page.locator("input[value=testcmd]")).to_be_visible()
             expect(page.get_by_text("Asia/Shanghai", exact=False)).to_be_visible()
@@ -35,10 +38,19 @@ def check(base, password, token):
                 expect(export).to_have_count(0)
                 page.goto(base + "/#page=11")
                 expect(page.get_by_text("页面不存在或当前账号无权访问")).to_be_visible()
+                page.go_back()
             else:
                 with page.expect_download() as download:
                     export.click()
                 assert json.loads(download.value.path().read_text(encoding="utf8"))["items"][0]["id"] == "test"
+            page.get_by_role("button", name="JSON", exact=True).first.click()
+            page.get_by_role("button", name="进程详情").click()
+            expect(page.get_by_text("PID 44", exact=True)).to_be_visible()
+            page.get_by_text("child · PID 46", exact=True).click()
+            expect(page.get_by_text("PID 45", exact=True)).to_be_visible()
+            page.get_by_text("查看同一时间窗的连接").click()
+            page.wait_for_url("**/*#page=4*")
+            assert "process=" + "c"*64 in page.url and "from=" in page.url and "to=" in page.url
             page.close()
             print(role, "passed")
         browser.close()

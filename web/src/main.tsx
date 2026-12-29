@@ -9,6 +9,7 @@ import {Interfaces} from './interfaces';
 import {NetworkView} from './networkViews';
 import {AccountGate, UsersPage} from './accounts';
 import {HTTPAnalysis} from './HTTPAnalysis';
+import {HostHealth,ProcessDetail} from './ProcessDetail';
 import {EventTable} from './EventTable';
 import {ConsoleLayout} from './ConsoleLayout';
 import {JsonViewer} from './JsonViewer';
@@ -97,7 +98,9 @@ function App({username, accountControls,role}: {role?:string;username?: string; 
  options={[{value: "", label: "请选择主机"}, ...hosts.map(h => ({value: String(h.host_id), label: String(h.host_id)}))]}/></label><label className="field-select">发布版本<Select aria-label="发布版本" value={version} onChange={value => setVersion(value)}
  options={[{value: "", label: "请选择版本"}, ...[...new Set(releases.map(r=>String(r.version)))].map(v => ({value: v, label: v}))]}/></label><Button type="primary" htmlType="submit" disabled={sending||!target||!version}>{sending?'提交中…':'提交升级'}</Button></Form></section><section className="panel"><div className="panel-head"><h2>升级记录</h2></div>{table(upgrades,[['host_id','主机'],['version','目标版本'],['status','状态'],['message','执行信息'],['updated_at','更新时间']])}</section><section className="panel"><div className="panel-head"><h2>可用发布</h2></div>{table(releases,[['version','版本'],['os','系统'],['arch','架构'],['sha256','SHA-256']],true)}</section></>}
  </ConsoleLayout>
- <Modal title="原始数据" open={detail !== null} footer={null} width={860} onCancel={() => setDetail(null)}>
+ <Modal title={page===1?"主机能力与状态":"原始数据"} open={detail !== null} footer={null} width={860} onCancel={() => setDetail(null)}>
+ {detail && page===1 && <HostHealth host={detail}/>}
+ {detail && page===2 && <ProcessDetail host={String(detail.host_id??"")} identity={String((detail.payload as Row)?.process_key??"")} from={range.from} to={range.to} request={api}/>}
  <JsonViewer value={detail}/>
  </Modal></>
 }
